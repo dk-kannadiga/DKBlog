@@ -36,6 +36,11 @@ jobs:
         env:
           FIREBASE_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
 
+      - name: Deploy Firestore security rules
+        run: npx --yes firebase-tools deploy --only firestore:rules --project dkblog-6c5e5 --non-interactive
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ steps.auth.outputs.credentials_file_path }}
+
       - name: Deploy to Firebase Hosting
         uses: FirebaseExtended/action-hosting-deploy@v0
         env:
