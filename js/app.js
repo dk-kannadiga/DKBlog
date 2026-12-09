@@ -258,10 +258,30 @@ function safePostHtml(html){
 function postContent(p){
   const cover=safeContentUrl(p.coverImage);
   const coverHtml=cover?`<img class="post-cover" src="${cover}" alt="" onerror="this.remove()">`:'';
-  return p.html?coverHtml+safePostHtml(p.html):esc(p.body)
+  return p.html?coverHtml+safePostHtml(p.html):bodyToRichHtml(p.body)
 }
 function bodyToRichHtml(body){
-  return String(body).split(/\n{2,}/).filter(Boolean).map(paragraph=>`<p>${esc(paragraph).replace(/\n/g,'<br>')}</p>`).join('')
+  const lines=String(body||'').replace(/\r/g,'').split('\n'),blocks=[];
+  const isSeparator=line=>/^\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?$/.test(line.trim());
+  const cells=line=>line.trim().replace(/^\|/,'').replace(/\|$/,'').split('|').map(value=>value.trim());
+  for(let i=0;i<lines.length;){
+    if(i+1<lines.length&&lines[i].includes('|')&&isSeparator(lines[i+1])){
+      const headers=cells(lines[i]),rows=[];
+      i+=2;
+      while(i<lines.length&&lines[i].trim()&&lines[i].includes('|')){rows.push(cells(lines[i]));i++}
+      if(headers.length>=2){
+        blocks.push('<table><thead><tr>'+headers.map(cell=>'<th>'+esc(cell)+'</th>').join('')+'</tr></thead><tbody>'+
+          rows.map(row=>'<tr>'+headers.map((_,index)=>'<td>'+esc(row[index]||'')+'</td>').join('')+'</tr>').join('')+
+          '</tbody></table>');
+        continue;
+      }
+    }
+    const paragraph=[];
+    while(i<lines.length&&lines[i].trim()&&!(i+1<lines.length&&lines[i].includes('|')&&isSeparator(lines[i+1]))){paragraph.push(lines[i]);i++}
+    if(paragraph.length)blocks.push('<p>'+paragraph.map(esc).join('<br>')+'</p>');
+    while(i<lines.length&&!lines[i].trim())i++;
+  }
+  return blocks.join('');
 }
 function todayStr(){return new Date().toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'})}
 
@@ -424,7 +444,7 @@ async function renderPost(id){
   el.innerHTML=`<div class="pvh">
     ${postTags(p)}
     <h1>${esc(p.title)}</h1><p class="pmeta">ಬರೆದ ದಿನ: ${p.date}</p></div>
-    <div class="pbody${p.cc==='poem'?' poem':''}${p.html?' richbody':''}">${postContent(p)}</div>
+    <div class="pbody${p.cc==='poem'?' poem':''}${p.html||String(p.body||'').split(/\r?\n/).some((line,index,all)=>line.includes('|')&&index+1<all.length&&/^\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?$/.test(all[index+1].trim()))?' richbody':''}">${postContent(p)}</div>
     <div class="div">✦</div>
     <div class="pactions">
       <button class="lbtn${il?' liked':''}" id="lb${p.id}" onclick="tlike(${p.id})">${il?'♥':'♡'} <span id="lc${p.id}">${lc}</span> ${lc===1?'ಮೆಚ್ಚುಗೆ':'ಮೆಚ್ಚುಗೆಗಳು'}</button>
