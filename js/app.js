@@ -1168,9 +1168,9 @@ function richTableHtml(rows){
     '</tbody></table><p><br></p>';
 }
 function parseMarkdownTable(source){
-  const lines=String(source||'').trim().split(/\\r?\\n/).map(line=>line.trim()).filter(Boolean);
-  if(lines.length<2||!/^\\|?\\s*:?-{3,}:?\\s*(\\|\\s*:?-{3,}:?\\s*)+\\|?$/.test(lines[1]))return null;
-  const cells=line=>line.replace(/^\\|/,'').replace(/\\|$/,'').split('|').map(value=>value.trim().replace(/\\\\\\|/g,'|'));
+  const lines=String(source||'').trim().split(/\r?\n/).map(line=>line.trim()).filter(Boolean);
+  if(lines.length<2||!/^\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?$/.test(lines[1]))return null;
+  const cells=line=>line.replace(/^\|/,'').replace(/\|$/,'').split('|').map(value=>value.trim());
   const headers=cells(lines[0]),rows=lines.slice(2).map(cells);
   if(headers.length<2)return null;
   return [headers,...rows.map(row=>headers.map((_,i)=>row[i]||''))];
