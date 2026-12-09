@@ -13,6 +13,7 @@ import {
   query,
   runTransaction,
   serverTimestamp,
+  Timestamp,
   setDoc,
   startAfter,
   updateDoc,
@@ -97,6 +98,33 @@ async function requireUser() {
   if (!currentUser) throw new Error("Unable to establish a secure visitor session.");
   return currentUser;
 }
+
+window.recordDKPageView = async function ({ path, title, page }) {
+  await authReady;
+  if (!currentUser || owner || page === "admin" || page === "adminlogin") return;
+  try {
+    await addDoc(collection(db, "pageViews"), {
+      path: String(path || "/").slice(0, 300),
+      title: String(title || "DK Blog").slice(0, 180),
+      page: String(page || "page").slice(0, 40),
+      visitorId: currentUser.uid,
+      createdAt: serverTimestamp(),
+    });
+  } catch (error) { console.warn("Page view could not be recorded:", error); }
+};
+window.getDKPageViews = async function (start, end) {
+  if (!owner) throw new Error("Analytics access is restricted to the site owner.");
+  const constraints = [where("createdAt", ">=", Timestamp.fromDate(start))];
+  if (end) constraints.push(where("createdAt", "<", Timestamp.fromDate(end)));
+  constraints.push(orderBy("createdAt", "asc"));
+  const snapshot = await getDocs(query(collection(db, "pageViews"), ...constraints));
+  return snapshot.docs.map((item) => ({ id: item.id, ...item.data() }));
+};
+window.getDKPageViewTotal = async function () {
+  if (!owner) throw new Error("Analytics access is restricted to the site owner.");
+  const snapshot = await getCountFromServer(collection(db, "pageViews"));
+  return snapshot.data().count || 0;
+};
 
 window.firebaseAuthReady = authReady;
 window.getCurrentFirebaseUser = () => currentUser;
