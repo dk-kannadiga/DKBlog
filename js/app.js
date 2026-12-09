@@ -235,7 +235,7 @@ function safeContentUrl(value){
 function safePostHtml(html){
   const template=document.createElement('template');
   template.innerHTML=String(html||'');
-  const allowed=new Set(['a','b','blockquote','br','code','div','em','h2','h3','h4','i','img','li','ol','p','pre','span','strong','u','ul']);
+  const allowed=new Set(['a','b','blockquote','br','code','div','em','h2','h3','h4','i','img','li','ol','p','pre','span','strong','u','ul','table','thead','tbody','tr','th','td']);
   const blocked=new Set(['base','embed','form','iframe','link','meta','object','script','style','svg']);
   for(const el of Array.from(template.content.querySelectorAll('*')).reverse()){
     const tag=el.tagName.toLowerCase();
@@ -1160,10 +1160,51 @@ function richImage(){
   if(!src){alert('Please enter a valid http or https image link.');return}
   richCommand('insertImage',src);
 }
+function richTableHtml(rows){
+  if(!rows.length)return'';
+  const head=rows[0],body=rows.slice(1);
+  return '<table><thead><tr>'+head.map(cell=>'<th>'+esc(cell)+'</th>').join('')+'</tr></thead><tbody>'+
+    body.map(row=>'<tr>'+head.map((_,i)=>'<td>'+esc(row[i]||'')+'</td>').join('')+'</tr>').join('')+
+    '</tbody></table><p><br></p>';
+}
+function parseMarkdownTable(source){
+  const lines=String(source||'').trim().split(/\\r?\\n/).map(line=>line.trim()).filter(Boolean);
+  if(lines.length<2||!/^\\|?\\s*:?-{3,}:?\\s*(\\|\\s*:?-{3,}:?\\s*)+\\|?$/.test(lines[1]))return null;
+  const cells=line=>line.replace(/^\\|/,'').replace(/\\|$/,'').split('|').map(value=>value.trim().replace(/\\\\\\|/g,'|'));
+  const headers=cells(lines[0]),rows=lines.slice(2).map(cells);
+  if(headers.length<2)return null;
+  return [headers,...rows.map(row=>headers.map((_,i)=>row[i]||''))];
+}
+function richInsertHtml(html){
+  if(!restoreRichSelection())return;
+  const selection=window.getSelection();
+  if(!selection||!selection.rangeCount)return;
+  const range=selection.getRangeAt(0);range.deleteContents();
+  const fragment=range.createContextualFragment(html),last=fragment.lastChild;
+  range.insertNode(fragment);
+  if(last){range.setStartAfter(last);range.collapse(true);selection.removeAllRanges();selection.addRange(range)}
+  captureRichSelection();
+}
+function richInsertTable(){
+  const rows=Number.parseInt(window.prompt('Number of rows (including header):','4'),10);
+  if(!Number.isInteger(rows)||rows<2||rows>30){if(rows)alert('Enter between 2 and 30 rows.');return}
+  const cols=Number.parseInt(window.prompt('Number of columns:','3'),10);
+  if(!Number.isInteger(cols)||cols<1||cols>12){if(cols)alert('Enter between 1 and 12 columns.');return}
+  const data=Array.from({length:rows},(_,r)=>Array.from({length:cols},(_,c)=>r===0?'Header '+(c+1):''));
+  richInsertHtml(richTableHtml(data));
+}
+function richInsertMarkdownTable(){
+  const source=window.prompt('Paste a Markdown table, including its separator row:','| Name | Age | City |\\n|---|---:|---|\\n| Ravi | 25 | Bengaluru |');
+  if(source===null)return;
+  const rows=parseMarkdownTable(source);
+  if(!rows){alert('Could not recognise a Markdown table. Include a header row and a separator row such as |---|---|.');return}
+  richInsertHtml(richTableHtml(rows));
+}
 function richPastePlainText(event){
-  event.preventDefault();
   const text=event.clipboardData?.getData('text/plain')||'';
-  richCommand('insertText',text);
+  const rows=parseMarkdownTable(text);
+  if(rows){event.preventDefault();richInsertHtml(richTableHtml(rows));return}
+  event.preventDefault();richCommand('insertText',text);
 }
 function richEditorHtml(){
   const editor=richEditor();if(!editor)return'';
@@ -1222,6 +1263,8 @@ function buildFormHtml(){
           <span class="rich-toolbar__break"></span>
           <button type="button" onmousedown="event.preventDefault()" onclick="richLink()" title="Add link">🔗</button>
           <button type="button" onmousedown="event.preventDefault()" onclick="richImage()" title="Add image from a link">🖼</button>
+          <button type="button" onmousedown="event.preventDefault()" onclick="richInsertTable()" title="Insert an editable table">▦ Table</button>
+          <button type="button" onmousedown="event.preventDefault()" onclick="richInsertMarkdownTable()" title="Insert a table from Markdown syntax">MD Table</button>
           <button type="button" onmousedown="event.preventDefault()" onclick="richClearFormatting()" title="Clear selected formatting">Tx</button>
           <button type="button" onmousedown="event.preventDefault()" onclick="richCommand('undo')" title="Undo">↶</button>
           <button type="button" onmousedown="event.preventDefault()" onclick="richCommand('redo')" title="Redo">↷</button>
