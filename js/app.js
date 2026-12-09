@@ -263,7 +263,7 @@ function postContent(p){
 function richHtmlWithMarkdownTables(html){
   const template=document.createElement('template');
   template.innerHTML=safePostHtml(html);
-  const isSeparator=line=>/^\\|?\\s*:?-{3,}:?\\s*(\\|\\s*:?-{3,}:?\\s*)+\\|?$/.test(line.trim());
+  const isSeparator=line=>/^\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?$/.test(line.trim());
   const lineOf=node=>node&&['P','DIV'].includes(node.tagName)?node.textContent.trim():'';
   const parents=[template.content,...template.content.querySelectorAll('*')];
   for(const parent of parents){
@@ -278,7 +278,7 @@ function richHtmlWithMarkdownTables(html){
         if(!line||!line.includes('|'))break;
         group.push(children[j]);lines.push(line);j++;
       }
-      const rendered=bodyToRichHtml(lines.join('\\n'));
+      const rendered=bodyToRichHtml(lines.join('\n'));
       if(!rendered.includes('<table>'))continue;
       const fragment=document.createElement('template');
       fragment.innerHTML=rendered;
