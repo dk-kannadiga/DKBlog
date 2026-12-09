@@ -56,6 +56,9 @@ function firestoreDocument(document) {
 }
 
 async function firebaseToken() {
+  // GitHub Actions supplies a short-lived OAuth access token from the
+  // Firebase deployment service account. Local runs can still use Firebase CLI login.
+  if (process.env.FIREBASE_ACCESS_TOKEN) return process.env.FIREBASE_ACCESS_TOKEN;
   const paths = [
     join(homedir(), ".config", "configstore", "firebase-tools.json"),
     join(process.env.APPDATA || "", "configstore", "firebase-tools.json"),
