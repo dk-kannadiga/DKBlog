@@ -28,7 +28,7 @@
   <link rel="alternate" type="application/rss+xml" title="ಡೀಕೆಯ ಬರಹಗಳ ಆರ್‌ಎಸ್‌ಎಸ್ ಸುದ್ದಿ ಹರಿವು" href="/rss.xml">
   <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-8227844604374941" crossorigin="anonymous"></script>
   <link href="https://fonts.googleapis.com/css2?family=Anek+Kannada:wght@400;500;700&family=Noto+Sans+Kannada:wght@400;500;700&family=Lora:ital,wght@0,400;0,600;1,400&family=Playfair+Display:wght@700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/main.css?v=20260928-4">
+  <link rel="stylesheet" href="/css/main.css?v=analytics-1">
   <link rel="stylesheet" href="/css/themes.css?v=menu-contrast-2">
   <link rel="stylesheet" href="/css/reading.css?v=coffee-nav-position-2">
   <title>DK Blog | ಡೀಕೆಯ ಬರಹಗಳು | ದರ್ಶನ (ಡೀಕೆ)</title>
@@ -242,6 +242,7 @@
     <div class="adtab" onclick="aTab(this,'library')">Library</div>
     <div class="adtab" onclick="aTab(this,'cats')">Categories</div>
     <div class="adtab" onclick="aTab(this,'quiz')">Quiz</div>
+    <div class="adtab" onclick="aTab(this,'analytics')">Analytics</div>
   </div>
   <div id="atab-posts" class="adtabc on">
     <button class="addbtn" onclick="startAdd()">＋ New Post</button>
@@ -270,6 +271,7 @@
     </div>
   </div>
   <div id="atab-quiz" class="adtabc"></div>
+  <div id="atab-analytics" class="adtabc"></div>
 </div></div>
 
 <footer>✦ &nbsp; ಡೀಕೆಯ ಬರಹಗಳು &nbsp;·&nbsp; ಬರಹಗಳ ಜಗತ್ತು &nbsp; ✦ <a href="/rss.xml" title="ಆರ್‌ಎಸ್‌ಎಸ್ ಸುದ್ದಿ ಹರಿವಿಗೆ ಚಂದಾದಾರರಾಗಿ">ಆರ್‌ಎಸ್‌ಎಸ್</a><a href="/sitemap.xml" title="ತಾಣದ ನಕ್ಷೆ ನೋಡಿ">ತಾಣದ ನಕ್ಷೆ</a></footer>
@@ -282,8 +284,8 @@
 </script>
 <script src="/js/quiz-security.js?v=20261001-1"></script>
 <script src="/js/xlsx-export.js?v=20261024-1"></script>
-<script type="module" src="/js/firestore-loader.js?v=20261001-1"></script>
-<script src="/js/app.js?v=20261024-1"></script>
+<script type="module" src="/js/firestore-loader.js?v=analytics-1"></script>
+<script src="/js/app.js?v=analytics-1"></script>
 <script>
   if ("serviceWorker" in navigator) {
     window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js"));
