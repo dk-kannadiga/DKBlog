@@ -314,6 +314,72 @@ function bodyToRichHtml(body){
 }
 function todayStr(){return new Date().toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'})}
 
+let analyticsGraphMode='daily',analyticsBusy=false,analyticsCache=null;
+function istParts(date=new Date()){
+  const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(date);
+  const get=type=>Number(parts.find(part=>part.type===type)?.value||0);
+  return {y:get('year'),m:get('month'),d:get('day')};
+}
+function istDateStart(y,m,d){return new Date(Date.UTC(y,m-1,d)-330*60*60*1000)}
+function shiftISTDay(parts,days){const date=new Date(Date.UTC(parts.y,parts.m-1,parts.d+days));return {y:date.getUTCFullYear(),m:date.getUTCMonth()+1,d:date.getUTCDate()}}
+function shiftISTMonth(y,m,delta){const date=new Date(Date.UTC(y,m-1+delta,1));return {y:date.getUTCFullYear(),m:date.getUTCMonth()+1,d:1}}
+function istLabel(date,options={day:'numeric',month:'short'}){return new Intl.DateTimeFormat('en-IN',{timeZone:'Asia/Kolkata',...options}).format(date)}
+function pageViewDate(item){return item.createdAt?.toDate?item.createdAt.toDate():new Date(item.createdAt||0)}
+function countViews(items,start,end){return items.filter(item=>{const time=pageViewDate(item).getTime();return time>=start.getTime()&&time<end.getTime()}).length}
+function periodRanges(){
+  const p=istParts(),today=istDateStart(p.y,p.m,p.d),nextDay=shiftISTDay(p,1),tomorrow=istDateStart(nextDay.y,nextDay.m,nextDay.d);
+  const yp=shiftISTDay(p,-1),yesterday=istDateStart(yp.y,yp.m,yp.d);
+  const weekday=new Date(Date.UTC(p.y,p.m-1,p.d)).getUTCDay(),wp=shiftISTDay(p,-((weekday+6)%7)),thisWeek=istDateStart(wp.y,wp.m,wp.d);
+  const lwp=shiftISTDay(wp,-7),lastWeek=istDateStart(lwp.y,lwp.m,lwp.d),nwp=shiftISTDay(wp,7),nextWeek=istDateStart(nwp.y,nwp.m,nwp.d);
+  const thisMonth=istDateStart(p.y,p.m,1),lmp=shiftISTMonth(p.y,p.m,-1),lastMonth=istDateStart(lmp.y,lmp.m,1),nmp=shiftISTMonth(p.y,p.m,1),nextMonth=istDateStart(nmp.y,nmp.m,1);
+  return {today:{start:today,end:tomorrow},yesterday:{start:yesterday,end:today},thisWeek:{start:thisWeek,end:nextWeek},lastWeek:{start:lastWeek,end:thisWeek},thisMonth:{start:thisMonth,end:nextMonth},lastMonth:{start:lastMonth,end:thisMonth},thisYear:{start:istDateStart(p.y,1,1),end:istDateStart(p.y+1,1,1)},lastYear:{start:istDateStart(p.y-1,1,1),end:istDateStart(p.y,1,1)},parts:p};
+}
+function analyticsCardsHtml(items){
+  const r=periodRanges(),labels=[['Today','today'],['Yesterday','yesterday'],['This week','thisWeek'],['Last week','lastWeek'],['This month','thisMonth'],['Last month','lastMonth'],['This year','thisYear'],['Last year','lastYear']];
+  return labels.map(([label,key])=>'<div class="analytics-stat"><span>'+label+'</span><strong>'+countViews(items,r[key].start,r[key].end).toLocaleString('en-IN')+'</strong></div>').join('');
+}
+function analyticsGraphHtml(items,mode){
+  const p=periodRanges().parts,bars=[];
+  if(mode==='daily'){for(let i=29;i>=0;i--){const d=shiftISTDay(p,-i),s=istDateStart(d.y,d.m,d.d),n=shiftISTDay(d,1),e=istDateStart(n.y,n.m,n.d);bars.push({label:istLabel(s,{day:'numeric',month:'short'}),value:countViews(items,s,e)})}}
+  else{for(let i=11;i>=0;i--){const m=shiftISTMonth(p.y,p.m,-i),s=istDateStart(m.y,m.m,1),n=shiftISTMonth(m.y,m.m,1),e=istDateStart(n.y,n.m,1);bars.push({label:istLabel(s,{month:'short',year:'2-digit'}),value:countViews(items,s,e)})}}
+  const max=Math.max(1,...bars.map(b=>b.value));
+  return '<div class="analytics-bars" role="img" aria-label="'+(mode==='daily'?'Daily':'Monthly')+' page views">'+bars.map((b,i)=>'<div class="analytics-bar-wrap" title="'+esc(b.label)+': '+b.value+' views"><div class="analytics-bar" style="height:'+Math.max(2,b.value/max*100)+'%"></div><small>'+((mode==='monthly'||i%5===0||i===bars.length-1)?esc(b.label):'&nbsp;')+'</small></div>').join('')+'</div>';
+}
+function analyticsTopPagesHtml(items){
+  const map=new Map();for(const item of items){const key=item.path||'/',row=map.get(key)||{path:key,title:item.title||key,views:0,visitors:new Set()};row.views++;if(item.visitorId)row.visitors.add(item.visitorId);map.set(key,row)}
+  const rows=[...map.values()].sort((a,b)=>b.views-a.views).slice(0,10);
+  if(!rows.length)return '<div class="empty">No page views recorded yet. New visits will appear here.</div>';
+  return '<div class="analytics-table-wrap"><table class="analytics-table"><thead><tr><th>Page</th><th>Views</th><th>Visitors</th></tr></thead><tbody>'+rows.map(r=>'<tr><td><strong>'+esc(r.title)+'</strong><small>'+esc(r.path)+'</small></td><td>'+r.views.toLocaleString('en-IN')+'</td><td>'+r.visitors.size.toLocaleString('en-IN')+'</td></tr>').join('')+'</tbody></table></div>';
+}
+function renderAnalytics(items,total){
+  const host=document.getElementById('atab-analytics');if(!host)return;analyticsCache=items;
+  host.innerHTML='<div class="analytics-head"><div><h3>Website Analytics</h3><p>Page views since tracking was enabled · India Standard Time</p></div><button class="editbtn" onclick="refreshAnalytics()">↻ Refresh</button></div>'+
+  '<div class="analytics-stats">'+analyticsCardsHtml(items)+'<div class="analytics-stat analytics-stat--total"><span>All-time views</span><strong>'+Number(total||0).toLocaleString('en-IN')+'</strong></div></div>'+
+  '<section class="analytics-panel"><div class="analytics-panel-head"><h4>Traffic trend</h4><div class="analytics-toggle"><button class="'+(analyticsGraphMode==='daily'?'on':'')+'" onclick="analyticsGraph(\'daily\')">Daily · 30 days</button><button class="'+(analyticsGraphMode==='monthly'?'on':'')+'" onclick="analyticsGraph(\'monthly\')">Monthly · 12 months</button></div></div><div id="analytics-graph">'+analyticsGraphHtml(items,analyticsGraphMode)+'</div></section>'+
+  '<section class="analytics-panel"><h4>Top pages</h4><p class="analytics-note">Ranked by views across the last two calendar years.</p>'+analyticsTopPagesHtml(items)+'</section>'+
+  '<section class="analytics-panel"><h4>Custom date range</h4><div class="analytics-date-filter"><label>From <input type="date" id="analytics-from"></label><label>To <input type="date" id="analytics-to"></label><button class="editbtn" onclick="loadAnalyticsCustomRange()">Apply</button></div><div id="analytics-custom-result" class="analytics-note">Choose dates to see views and unique browsers.</div></section>'+
+  '<p class="analytics-footnote">Unique browsers use anonymous Firebase browser identities. They are estimates, not cross-device person counts. Admin visits are excluded.</p>';
+}
+async function refreshAnalytics(){
+  if(analyticsBusy)return;analyticsBusy=true;const host=document.getElementById('atab-analytics');if(host)host.innerHTML='<div class="empty">Loading analytics…</div>';
+  try{const r=periodRanges(),items=await window.getDKPageViews(r.lastYear.start,null),total=await window.getDKPageViewTotal();renderAnalytics(items,total)}
+  catch(error){console.error('Analytics load failed:',error);if(host)host.innerHTML='<div class="empty">Analytics could not be loaded. Check Firestore rules deployment and retry.</div>'}
+  finally{analyticsBusy=false}
+}
+function analyticsGraph(mode){
+  analyticsGraphMode=mode;const graph=document.getElementById('analytics-graph');if(graph&&analyticsCache)graph.innerHTML=analyticsGraphHtml(analyticsCache,mode);
+  document.querySelectorAll('.analytics-toggle button').forEach((b,i)=>b.classList.toggle('on',(i===0&&mode==='daily')||(i===1&&mode==='monthly')));
+}
+async function loadAnalyticsCustomRange(){
+  const from=document.getElementById('analytics-from')?.value,to=document.getElementById('analytics-to')?.value,result=document.getElementById('analytics-custom-result');
+  if(!from||!to||!result){if(result)result.textContent='Select both dates.';return}
+  const [fy,fm,fd]=from.split('-').map(Number),[ty,tm,td]=to.split('-').map(Number),start=istDateStart(fy,fm,fd),end=istDateStart(ty,tm,td+1);
+  if(end<=start){result.textContent='The end date must be on or after the start date.';return}
+  result.textContent='Loading selected period…';
+  try{const data=await window.getDKPageViews(start,end),visitors=new Set(data.map(x=>x.visitorId).filter(Boolean)).size;result.innerHTML='<strong>'+data.length.toLocaleString('en-IN')+'</strong> page views · <strong>'+visitors.toLocaleString('en-IN')+'</strong> unique browsers'}
+  catch(error){console.error('Custom analytics range failed:',error);result.textContent='Could not load this date range.'}
+}
+
 // ── NAVIGATION ────────────────────────────────────────
 function routePath(page,id){
   if(page==='post'&&id!==undefined&&id!==null)return `/post/${encodeURIComponent(String(id))}`;
@@ -388,6 +454,12 @@ function go(page,id,{sync=true,replace=false}={}){
   else if(page==='quiz'){document.getElementById('nq').classList.add('on');renderQuiz()}
   else if(page==='qplay'&&id){document.getElementById('nq').classList.add('on');renderQuizPlay(id)}
   else if(page==='qdetail'&&id)renderQDetail(id);
+  if(!['admin','adminlogin','cert','notfound'].includes(page)){
+    const trackedPath=routePath(page,id);
+    const trackedTitle=page==='post'?(findPost(id)?.title||'Article'):page==='book'?(findBook(id)?.title||'Library book'):page==='collection'?(findCollection(id)?.title||'Collection'):page==='qplay'||page==='qdetail'?(findQuiz(id)?.title||'Quiz'):({home:'Home',index:'Articles index',collections:'Collections',library:'Library',about:'About',quiz:'Quizzes'}[page]||'DK Blog');
+    const trackView=()=>window.recordDKPageView?.({path:trackedPath,title:trackedTitle,page});
+    if(window.firebaseReady)window.firebaseReady.then(trackView).catch(()=>{});else trackView();
+  }
   window.scrollTo(0,0)
 }
 window.addEventListener('popstate',openCurrentRoute);
@@ -1102,6 +1174,7 @@ async function aTab(btn,tab){
     try{await ensureAllPosts()}catch(e){console.error('Admin posts load failed:',e);if(status)status.innerHTML='<div class="empty">Writings could not be loaded.</div>';return}
   }
   if(tab==='posts')renderAdPosts();
+  else if(tab==='analytics')refreshAnalytics();
   else if(tab==='collections')renderAdCollections();
   else if(tab==='library')loadAdminLibrary();
   else if(tab==='cats')renderAdCats();
