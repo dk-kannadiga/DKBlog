@@ -352,3 +352,11 @@ footer a:hover{opacity:.9}
   .collection-card{padding:18px}.collection-view__head{align-items:flex-start}.collection-post{padding:14px;gap:11px}.collection-reading__actions{grid-template-columns:1fr 1fr}.collection-reading__actions>span{display:none}.collection-reading__actions .back:last-child{justify-self:start;text-align:left}
   .library-stats{gap:6px}.library-stat{padding:12px 4px}.library-stat span{font-size:.68rem}.library-stat strong{font-size:1.4rem}.library-toolbar{display:block}.library-filter{width:100%;margin-top:10px}.library-card{padding:13px;gap:12px}.library-cover{width:78px;height:112px}.library-book-view{gap:20px}.library-book-cover{width:min(220px,72vw);margin:0 auto}.library-book-info h1{font-size:1.55rem}.library-request{padding:18px;margin-top:28px}.library-admin-request{display:block}.library-admin-request .apost-acts{margin-top:12px}
 }
+
+
+/* Article editor and published article tables */
+.rich-editor__body table,.richbody table{width:100%;min-width:100%;border-collapse:collapse;margin:1.1em 0;font-size:.9em;line-height:1.65;display:block;overflow-x:auto;white-space:normal}
+.rich-editor__body th,.rich-editor__body td,.richbody th,.richbody td{border:1px solid var(--gl);padding:9px 12px;text-align:left;vertical-align:top;min-width:90px}
+.rich-editor__body th,.richbody th{background:var(--pd);color:var(--ac);font-weight:700}
+.rich-editor__body td,.richbody td{background:var(--cb)}
+.rich-editor__body tr:nth-child(even) td,.richbody tr:nth-child(even) td{background:var(--p)}
