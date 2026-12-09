@@ -258,7 +258,36 @@ function safePostHtml(html){
 function postContent(p){
   const cover=safeContentUrl(p.coverImage);
   const coverHtml=cover?`<img class="post-cover" src="${cover}" alt="" onerror="this.remove()">`:'';
-  return p.html?coverHtml+safePostHtml(p.html):bodyToRichHtml(p.body)
+  return p.html?coverHtml+richHtmlWithMarkdownTables(p.html):bodyToRichHtml(p.body)
+}
+function richHtmlWithMarkdownTables(html){
+  const template=document.createElement('template');
+  template.innerHTML=safePostHtml(html);
+  const isSeparator=line=>/^\\|?\\s*:?-{3,}:?\\s*(\\|\\s*:?-{3,}:?\\s*)+\\|?$/.test(line.trim());
+  const lineOf=node=>node&&['P','DIV'].includes(node.tagName)?node.textContent.trim():'';
+  const parents=[template.content,...template.content.querySelectorAll('*')];
+  for(const parent of parents){
+    const children=Array.from(parent.children);
+    for(let i=0;i<children.length-1;i++){
+      const first=children[i],header=lineOf(first),separator=lineOf(children[i+1]);
+      if(!header.includes('|')||!isSeparator(separator))continue;
+      const group=[first,children[i+1]],lines=[header,separator];
+      let j=i+2;
+      while(j<children.length){
+        const line=lineOf(children[j]);
+        if(!line||!line.includes('|'))break;
+        group.push(children[j]);lines.push(line);j++;
+      }
+      const rendered=bodyToRichHtml(lines.join('\\n'));
+      if(!rendered.includes('<table>'))continue;
+      const fragment=document.createElement('template');
+      fragment.innerHTML=rendered;
+      first.replaceWith(fragment.content);
+      for(const node of group.slice(1))node.remove();
+      i+=group.length-1;
+    }
+  }
+  return template.innerHTML;
 }
 function bodyToRichHtml(body){
   const lines=String(body||'').replace(/\r/g,'').split('\n'),blocks=[];
