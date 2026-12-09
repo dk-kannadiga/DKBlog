@@ -158,6 +158,22 @@ service cloud.firestore {
       allow delete: if signedIn() && (resource.data.userId == request.auth.uid || isAdmin());
     }
 
+    match /pageViews/{viewId} {
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['path', 'title', 'page', 'visitorId', 'createdAt'])
+        && request.resource.data.path is string
+        && request.resource.data.path.size() >= 1
+        && request.resource.data.path.size() <= 300
+        && request.resource.data.title is string
+        && request.resource.data.title.size() <= 180
+        && request.resource.data.page is string
+        && request.resource.data.page.size() <= 40
+        && request.resource.data.visitorId == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+      allow get, list: if isAdmin();
+      allow update, delete: if false;
+    }
+
     match /likes/{likeId} {
       allow read: if true;
       allow create, update, delete: if isAdmin();
