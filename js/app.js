@@ -260,7 +260,13 @@ function safePostHtml(html){
 function postContent(p){
   const cover=safeContentUrl(p.coverImage);
   const coverHtml=cover?`<img class="post-cover" src="${cover}" alt="" onerror="this.remove()">`:'';
-  return p.html?coverHtml+safePostHtml(p.html):safePostHtml(markdownTextToHtml(p.body||''))
+  return p.html?coverHtml+markdownTablesInHtml(p.html):safePostHtml(markdownTextToHtml(p.body||''))
+}
+function markdownTablesInHtml(html){
+  const template=document.createElement('template');
+  template.innerHTML=safePostHtml(html);
+  convertMarkdownTablesInEditor(template.content);
+  return safePostHtml(template.innerHTML)
 }
 function markdownTableCells(line){
   let source=String(line||'').trim();if(!source.includes('|'))return null;
@@ -1251,6 +1257,7 @@ function richEditorText(){
 function setRichEditorContent(post){
   const editor=richEditor();if(!editor)return;
   editor.innerHTML=safePostHtml(post.html||bodyToRichHtml(post.body||''));
+  convertMarkdownTablesInEditor(editor);
   richSelection=null;
 }
 function buildFormHtml(){
