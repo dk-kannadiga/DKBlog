@@ -56,6 +56,10 @@ service cloud.firestore {
       allow create, update, delete: if isAdmin();
     }
 
+    match /sandboxPosts/{postId} {
+      allow read, create, update, delete: if isAdmin();
+    }
+
     match /collections/{collectionId} {
       allow read: if true;
       allow create, update, delete: if isAdmin();
