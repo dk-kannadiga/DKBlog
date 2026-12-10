@@ -291,13 +291,16 @@ function markdownTableCells(line){
   cells.push(cell.trim());return cells.length>=1?cells:null
 }
 function markdownTableAlignments(line){
-  const cells=markdownTableCells(line);if(!cells||!cells.every(cell=>/^:?-{3,}:?$/.test(cell)))return null;
-  return cells.map(cell=>cell.startsWith(':')&&cell.endsWith(':')?'center':cell.endsWith(':')?'right':cell.startsWith(':')?'left':'')
+  const cells=markdownTableCells(line),headerColumn=cells?.[0]===':row-header:',alignmentCells=headerColumn?cells.slice(1):cells;
+  if(!alignmentCells?.length||!alignmentCells.every(cell=>/^:?-{3,}:?$/.test(cell)))return null;
+  const alignments=alignmentCells.map(cell=>cell.startsWith(':')&&cell.endsWith(':')?'center':cell.endsWith(':')?'right':cell.startsWith(':')?'left':'');
+  if(headerColumn){alignments.unshift('');alignments.headerColumn=true}
+  return alignments
 }
 function markdownTableHtml(headers,alignments,rows){
   const cell=(tag,value,index)=>{const align=alignments[index],className=align?` class="md-align-${align}"`:'';return`<${tag}${className}>${esc(value)}</${tag}>`};
   const head=headers.length?`<thead><tr>${headers.map((value,index)=>cell('th',value,index)).join('')}</tr></thead>`:'',width=headers.length||alignments.length;
-  return`<table>${head}<tbody>${rows.map(row=>`<tr>${Array.from({length:width},(_,index)=>cell('td',row[index]||'',index)).join('')}</tr>`).join('')}</tbody></table>`
+  return`<table>${head}<tbody>${rows.map(row=>`<tr>${Array.from({length:width},(_,index)=>cell(alignments.headerColumn&&index===0?'th':'td',row[index]||'',index)).join('')}</tr>`).join('')}</tbody></table>`
 }
 function markdownTextToHtml(value){
   const lines=String(value||'').replace(/\r\n?/g,'\n').split('\n'),output=[];let paragraph=[];
@@ -1373,7 +1376,7 @@ function buildFormHtml(){
         </div>
         <div id="f-b" class="rich-editor__body" contenteditable="true" role="textbox" aria-multiline="true" spellcheck="true" data-placeholder="Write your post here..." oninput="captureRichSelection()" onkeyup="captureRichSelection()" onmouseup="captureRichSelection()" onfocus="captureRichSelection()" onpaste="richPastePlainText(event)"></div>
       </div>
-      <p class="rich-editor__hint">For a table with headers, start with a header row then a divider. For a grid with no header, start with a divider row (for example, <code>| --- | --- |</code>) and put the data rows below it.</p>
+      <p class="rich-editor__hint">For a header row, put it first, then a divider. For a header column, mark the first divider cell <code>:row-header:</code> (for example, <code>| :row-header: | --- | --- |</code>), then put the data rows below. For a plain grid, start with a regular divider row.</p>
     </div>
     <div class="fbts"><button class="savebtn" onclick="savePost()">💾 Save</button><button class="cancelbtn" onclick="cancelForm()">Cancel</button></div>
   </div>`
