@@ -1119,9 +1119,10 @@ async function aTab(btn,tab){
   }
   else if(tab==='analytics')loadAdminAnalytics();
 }
+
 async function loadAdminAnalytics(){
   const host=document.getElementById('atab-analytics');if(!host)return;
-  host.innerHTML='<h3 class="admin-section-title">Site Analytics</h3><div class="empty">Loading analytics…</div>';
+  host.innerHTML='<section class="admin-analytics"><h3>Website analytics</h3><div class="analytics-loading">Loading your site statistics…</div></section>';
   try{
     const end=new Date(),start=new Date(end.getTime()-analyticsDays*86400000);
     const [views,allTime]=await Promise.all([window.getDKPageViews(start,end),window.getDKPageViewTotal()]);
@@ -1133,12 +1134,12 @@ async function loadAdminAnalytics(){
     }
     const days=Array.from({length:Math.min(analyticsDays,14)},(_,index)=>new Date(end.getTime()-(Math.min(analyticsDays,14)-index-1)*86400000).toISOString().slice(0,10));
     const maxViews=Math.max(1,...days.map(day=>dailyCounts.get(day)||0));
-    const dailyHtml=days.map(day=>{const count=dailyCounts.get(day)||0,label=new Date(day+'T12:00:00Z').toLocaleDateString('en-IN',{day:'numeric',month:'short'});return`<div class="analytics-bar-row"><span>${label}</span><div class="analytics-bar-track"><i style="width:${Math.round(count/maxViews*100)}%"></i></div><b>${count}</b></div>`}).join('');
-    const topHtml=[...topPages.entries()].sort((a,b)=>b[1].count-a[1].count).slice(0,8).map(([path,item])=>`<div class="analytics-top-row"><span>${esc(item.title)}<small>${esc(path)}</small></span><b>${item.count}</b></div>`).join('');
-    host.innerHTML=`<div class="analytics-header"><div><h3 class="admin-section-title">Site Analytics</h3><p>Public page views recorded from this release onward.</p></div><label>Range <select id="analytics-range" onchange="analyticsDays=Number(this.value);loadAdminAnalytics()"><option value="7"${analyticsDays===7?' selected':''}>7 days</option><option value="30"${analyticsDays===30?' selected':''}>30 days</option><option value="90"${analyticsDays===90?' selected':''}>90 days</option></select></label></div>
-      <div class="analytics-stats"><div><span>Views in range</span><strong>${views.length}</strong></div><div><span>Unique visitors</span><strong>${unique}</strong></div><div><span>All-time views</span><strong>${allTime}</strong></div></div>
-      <div class="analytics-grid"><section class="analytics-card"><h4>Daily views · recent 14 days</h4>${views.length?`<div class="analytics-bars">${dailyHtml}</div>`:'<p class="analytics-empty">No page views yet. Public visits will appear here as tracking collects data.</p>'}</section><section class="analytics-card"><h4>Most viewed pages</h4>${topHtml||'<p class="analytics-empty">No page views recorded in this range.</p>'}</section></div>`;
-  }catch(error){console.error('Analytics load failed:',error);host.innerHTML='<h3 class="admin-section-title">Site Analytics</h3><div class="empty">Analytics could not be loaded. Please refresh and try again.</div>'}
+    const dailyHtml=days.map(day=>{const count=dailyCounts.get(day)||0,label=new Date(day+'T12:00:00Z').toLocaleDateString('en-IN',{day:'numeric',month:'short'}),height=count?Math.max(5,Math.round(count/maxViews*100)):0;return`<div class="analytics-chart__day" title="${label}: ${count} page views"><b>${count}</b><div class="analytics-chart__track"><i style="height:${height}%"></i></div><span>${label}</span></div>`}).join('');
+    const topHtml=[...topPages.entries()].sort((a,b)=>b[1].count-a[1].count).slice(0,8).map(([path,item])=>`<tr><td>${esc(item.title)}<small>${esc(path)}</small></td><td>${item.count}</td></tr>`).join('');
+    host.innerHTML=`<section class="admin-analytics"><div class="analytics-header"><div><h3>Website analytics</h3><p>See how many people visit and which pages they read.</p></div><label for="analytics-range">Date range</label><select id="analytics-range" onchange="analyticsDays=Number(this.value);loadAdminAnalytics()"><option value="7"${analyticsDays===7?' selected':''}>Last 7 days</option><option value="30"${analyticsDays===30?' selected':''}>Last 30 days</option><option value="90"${analyticsDays===90?' selected':''}>Last 90 days</option></select></div>
+      <div class="analytics-stats"><article><span>Page views</span><strong>${views.length}</strong><small>in the selected period</small></article><article><span>Visitors</span><strong>${unique}</strong><small>estimated unique browsers</small></article><article><span>All-time views</span><strong>${allTime}</strong><small>since tracking began</small></article></div>
+      <div class="analytics-grid"><section class="analytics-card"><h4>Daily page views</h4><p class="analytics-help">Last 14 days · taller bars mean more visits</p>${views.length?`<div class="analytics-chart" role="img" aria-label="Daily page views for the last 14 days"><div class="analytics-chart__meta"><span>Page views</span><span>Highest day: ${maxViews}</span></div><div class="analytics-chart__columns">${dailyHtml}</div></div>`:'<p class="analytics-empty">No visits recorded in this period yet.</p>'}</section><section class="analytics-card"><h4>Most viewed pages</h4><p class="analytics-help">Pages ranked by views in the selected period</p>${topHtml?`<table class="analytics-table"><thead><tr><th>Page</th><th>Views</th></tr></thead><tbody>${topHtml}</tbody></table>`:'<p class="analytics-empty">No page views recorded in this period yet.</p>'}</section></div></section>`;
+  }catch(error){console.error('Analytics load failed:',error);host.innerHTML='<section class="admin-analytics"><h3>Website analytics</h3><div class="analytics-empty">Analytics could not be loaded. Please refresh and try again.</div></section>'}
 }
 async function renderAdmin(){
   document.querySelectorAll('.adtab').forEach((b,i)=>b.classList.toggle('on',i===0));
