@@ -1269,7 +1269,8 @@ function richPastePlainText(event){
 }
 function editorPlainTextBlock(node){
   if(node.nodeType!==Node.ELEMENT_NODE||!['P','DIV'].includes(node.tagName))return null;
-  if(Array.from(node.children).some(child=>child.tagName!=='BR'))return null;
+  const inlineTags=new Set(['A','B','BR','CODE','EM','I','SPAN','STRONG','U']);
+  if(Array.from(node.querySelectorAll('*')).some(child=>!inlineTags.has(child.tagName)))return null;
   if(typeof node.innerText==='string')return node.innerText.replace(/\r/g,'');
   const textNode=node.cloneNode(true);textNode.querySelectorAll('br').forEach(br=>br.replaceWith('\n'));
   return String(textNode.textContent||'').replace(/\r/g,'');
