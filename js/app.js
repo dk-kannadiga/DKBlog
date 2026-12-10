@@ -1279,6 +1279,10 @@ function editorPlainTextBlock(node){
   return String(textNode.textContent||'').replace(/\r/g,'');
 }
 function convertMarkdownTablesInEditor(editor){
+  for(const container of Array.from(editor.children||[])){
+    if(!['DIV','BLOCKQUOTE'].includes(container.tagName))continue;
+    if(Array.from(container.children).some(child=>['P','DIV'].includes(child.tagName)))convertMarkdownTablesInEditor(container);
+  }
   let nodes=Array.from(editor.childNodes),expanded=[];
   for(const node of nodes){
     const text=editorPlainTextBlock(node);
