@@ -270,7 +270,8 @@ function markdownTablesInHtml(html){
 }
 function markdownTableCells(line){
   let source=String(line||'').trim();if(!source.includes('|'))return null;
-  if(source.startsWith('|'))source=source.slice(1);
+  if(source.startsWith('\\|'))source=source.slice(2);
+  else if(source.startsWith('|'))source=source.slice(1);
   if(source.endsWith('|')&&!source.endsWith('\\|'))source=source.slice(0,-1);
   const cells=[];let cell='',escaped=false;
   for(const char of source){
