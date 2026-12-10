@@ -235,7 +235,7 @@ function safeContentUrl(value){
 function safePostHtml(html){
   const template=document.createElement('template');
   template.innerHTML=String(html||'');
-  const allowed=new Set(['a','b','blockquote','br','code','div','em','h2','h3','h4','i','img','li','ol','p','pre','span','strong','u','ul','table','thead','tbody','tr','th','td']);
+  const allowed=new Set(['a','b','blockquote','br','code','div','em','h2','h3','h4','i','img','li','ol','p','pre','span','strong','table','tbody','td','th','thead','tr','u','ul']);
   const blocked=new Set(['base','embed','form','iframe','link','meta','object','script','style','svg']);
   for(const el of Array.from(template.content.querySelectorAll('*')).reverse()){
     const tag=el.tagName.toLowerCase();
@@ -244,141 +244,65 @@ function safePostHtml(html){
     const href=tag==='a'?safeContentUrl(el.getAttribute('href')):'';
     const src=tag==='img'?safeContentUrl(el.getAttribute('src')):'';
     const alt=tag==='img'?(el.getAttribute('alt')||''):'';
-    const sizeClass=tag==='span'&&['rt-size-small','rt-size-large'].includes(el.getAttribute('class')||'')?el.getAttribute('class'):'';
+    const className=el.getAttribute('class')||'';
+    const sizeClass=tag==='span'&&['rt-size-small','rt-size-large'].includes(className)?className:'';
+    const tableAlignClass=['td','th'].includes(tag)&&['md-align-left','md-align-center','md-align-right'].includes(className)?className:'';
     for(const attr of Array.from(el.attributes))el.removeAttribute(attr.name);
     if(tag==='a'&&href){el.setAttribute('href',href);el.setAttribute('target','_blank');el.setAttribute('rel','noopener noreferrer')}
     if(tag==='img'){
       if(!src){el.remove();continue}
       el.setAttribute('src',src);if(alt)el.setAttribute('alt',alt)
     }
-    if(sizeClass)el.setAttribute('class',sizeClass);
+    if(sizeClass||tableAlignClass)el.setAttribute('class',sizeClass||tableAlignClass);
   }
   return template.innerHTML;
 }
 function postContent(p){
   const cover=safeContentUrl(p.coverImage);
   const coverHtml=cover?`<img class="post-cover" src="${cover}" alt="" onerror="this.remove()">`:'';
-  return p.html?coverHtml+richHtmlWithMarkdownTables(p.html):bodyToRichHtml(p.body)
+  return p.html?coverHtml+safePostHtml(p.html):safePostHtml(markdownTextToHtml(p.body||''))
 }
-function richHtmlWithMarkdownTables(html){
-  const template=document.createElement('template');
-  template.innerHTML=safePostHtml(html);
-  const isSeparator=line=>/^\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?$/.test(line.trim());
-  const lineOf=node=>node&&['P','DIV'].includes(node.tagName)?node.textContent.trim():'';
-  const parents=[template.content,...template.content.querySelectorAll('*')];
-  for(const parent of parents){
-    const children=Array.from(parent.children);
-    for(let i=0;i<children.length-1;i++){
-      const first=children[i],header=lineOf(first),separator=lineOf(children[i+1]);
-      if(!header.includes('|')||!isSeparator(separator))continue;
-      const group=[first,children[i+1]],lines=[header,separator];
-      let j=i+2;
-      while(j<children.length){
-        const line=lineOf(children[j]);
-        if(!line||!line.includes('|'))break;
-        group.push(children[j]);lines.push(line);j++;
-      }
-      const rendered=bodyToRichHtml(lines.join('\n'));
-      if(!rendered.includes('<table>'))continue;
-      const fragment=document.createElement('template');
-      fragment.innerHTML=rendered;
-      first.replaceWith(fragment.content);
-      for(const node of group.slice(1))node.remove();
-      i+=group.length-1;
-    }
+function markdownTableCells(line){
+  let source=String(line||'').trim();if(!source.includes('|'))return null;
+  if(source.startsWith('|'))source=source.slice(1);
+  if(source.endsWith('|')&&!source.endsWith('\\|'))source=source.slice(0,-1);
+  const cells=[];let cell='',escaped=false;
+  for(const char of source){
+    if(char==='|'&&!escaped){cells.push(cell.trim());cell='';continue}
+    if(char==='\\'&&!escaped){escaped=true;continue}
+    cell+=char;escaped=false;
   }
-  return template.innerHTML;
+  cells.push(cell.trim());return cells.length>=1?cells:null
+}
+function markdownTableAlignments(line){
+  const cells=markdownTableCells(line);if(!cells||!cells.every(cell=>/^:?-{3,}:?$/.test(cell)))return null;
+  return cells.map(cell=>cell.startsWith(':')&&cell.endsWith(':')?'center':cell.endsWith(':')?'right':cell.startsWith(':')?'left':'')
+}
+function markdownTableHtml(headers,alignments,rows){
+  const cell=(tag,value,index)=>{const align=alignments[index],className=align?` class="md-align-${align}"`:'';return`<${tag}${className}>${esc(value)}</${tag}>`};
+  return`<table><thead><tr>${headers.map((value,index)=>cell('th',value,index)).join('')}</tr></thead><tbody>${rows.map(row=>`<tr>${headers.map((_,index)=>cell('td',row[index]||'',index)).join('')}</tr>`).join('')}</tbody></table>`
+}
+function markdownTextToHtml(value){
+  const lines=String(value||'').replace(/\r\n?/g,'\n').split('\n'),output=[];let paragraph=[];
+  const flush=()=>{if(paragraph.length){output.push(`<p>${paragraph.map(line=>esc(line)).join('<br>')}</p>`);paragraph=[]}};
+  for(let i=0;i<lines.length;){
+    const headers=markdownTableCells(lines[i]),alignments=i+1<lines.length?markdownTableAlignments(lines[i+1]):null;
+    if(headers&&alignments&&headers.length===alignments.length){
+      flush();const rows=[];i+=2;
+      while(i<lines.length&&lines[i].trim()){
+        const row=markdownTableCells(lines[i]);if(!row||row.length!==headers.length)break;
+        rows.push(row);i++;
+      }
+      output.push(markdownTableHtml(headers,alignments,rows));continue;
+    }
+    if(lines[i].trim())paragraph.push(lines[i]);else flush();i++;
+  }
+  flush();return output.join('')
 }
 function bodyToRichHtml(body){
-  const lines=String(body||'').replace(/\r/g,'').split('\n'),blocks=[];
-  const isSeparator=line=>/^\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?$/.test(line.trim());
-  const cells=line=>line.trim().replace(/^\|/,'').replace(/\|$/,'').split('|').map(value=>value.trim());
-  for(let i=0;i<lines.length;){
-    if(i+1<lines.length&&lines[i].includes('|')&&isSeparator(lines[i+1])){
-      const headers=cells(lines[i]),rows=[];
-      i+=2;
-      while(i<lines.length&&lines[i].trim()&&lines[i].includes('|')){rows.push(cells(lines[i]));i++}
-      if(headers.length>=2){
-        blocks.push('<table><thead><tr>'+headers.map(cell=>'<th>'+esc(cell)+'</th>').join('')+'</tr></thead><tbody>'+
-          rows.map(row=>'<tr>'+headers.map((_,index)=>'<td>'+esc(row[index]||'')+'</td>').join('')+'</tr>').join('')+
-          '</tbody></table>');
-        continue;
-      }
-    }
-    const paragraph=[];
-    while(i<lines.length&&lines[i].trim()&&!(i+1<lines.length&&lines[i].includes('|')&&isSeparator(lines[i+1]))){paragraph.push(lines[i]);i++}
-    if(paragraph.length)blocks.push('<p>'+paragraph.map(esc).join('<br>')+'</p>');
-    while(i<lines.length&&!lines[i].trim())i++;
-  }
-  return blocks.join('');
+  return markdownTextToHtml(body)
 }
 function todayStr(){return new Date().toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'})}
-
-let analyticsGraphMode='daily',analyticsBusy=false,analyticsCache=null;
-function istParts(date=new Date()){
-  const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(date);
-  const get=type=>Number(parts.find(part=>part.type===type)?.value||0);
-  return {y:get('year'),m:get('month'),d:get('day')};
-}
-function istDateStart(y,m,d){return new Date(Date.UTC(y,m-1,d)-330*60*60*1000)}
-function shiftISTDay(parts,days){const date=new Date(Date.UTC(parts.y,parts.m-1,parts.d+days));return {y:date.getUTCFullYear(),m:date.getUTCMonth()+1,d:date.getUTCDate()}}
-function shiftISTMonth(y,m,delta){const date=new Date(Date.UTC(y,m-1+delta,1));return {y:date.getUTCFullYear(),m:date.getUTCMonth()+1,d:1}}
-function istLabel(date,options={day:'numeric',month:'short'}){return new Intl.DateTimeFormat('en-IN',{timeZone:'Asia/Kolkata',...options}).format(date)}
-function pageViewDate(item){return item.createdAt?.toDate?item.createdAt.toDate():new Date(item.createdAt||0)}
-function countViews(items,start,end){return items.filter(item=>{const time=pageViewDate(item).getTime();return time>=start.getTime()&&time<end.getTime()}).length}
-function periodRanges(){
-  const p=istParts(),today=istDateStart(p.y,p.m,p.d),nextDay=shiftISTDay(p,1),tomorrow=istDateStart(nextDay.y,nextDay.m,nextDay.d);
-  const yp=shiftISTDay(p,-1),yesterday=istDateStart(yp.y,yp.m,yp.d);
-  const weekday=new Date(Date.UTC(p.y,p.m-1,p.d)).getUTCDay(),wp=shiftISTDay(p,-((weekday+6)%7)),thisWeek=istDateStart(wp.y,wp.m,wp.d);
-  const lwp=shiftISTDay(wp,-7),lastWeek=istDateStart(lwp.y,lwp.m,lwp.d),nwp=shiftISTDay(wp,7),nextWeek=istDateStart(nwp.y,nwp.m,nwp.d);
-  const thisMonth=istDateStart(p.y,p.m,1),lmp=shiftISTMonth(p.y,p.m,-1),lastMonth=istDateStart(lmp.y,lmp.m,1),nmp=shiftISTMonth(p.y,p.m,1),nextMonth=istDateStart(nmp.y,nmp.m,1);
-  return {today:{start:today,end:tomorrow},yesterday:{start:yesterday,end:today},thisWeek:{start:thisWeek,end:nextWeek},lastWeek:{start:lastWeek,end:thisWeek},thisMonth:{start:thisMonth,end:nextMonth},lastMonth:{start:lastMonth,end:thisMonth},thisYear:{start:istDateStart(p.y,1,1),end:istDateStart(p.y+1,1,1)},lastYear:{start:istDateStart(p.y-1,1,1),end:istDateStart(p.y,1,1)},parts:p};
-}
-function analyticsCardsHtml(items){
-  const r=periodRanges(),labels=[['Today','today'],['Yesterday','yesterday'],['This week','thisWeek'],['Last week','lastWeek'],['This month','thisMonth'],['Last month','lastMonth'],['This year','thisYear'],['Last year','lastYear']];
-  return labels.map(([label,key])=>'<div class="analytics-stat"><span>'+label+'</span><strong>'+countViews(items,r[key].start,r[key].end).toLocaleString('en-IN')+'</strong></div>').join('');
-}
-function analyticsGraphHtml(items,mode){
-  const p=periodRanges().parts,bars=[];
-  if(mode==='daily'){for(let i=29;i>=0;i--){const d=shiftISTDay(p,-i),s=istDateStart(d.y,d.m,d.d),n=shiftISTDay(d,1),e=istDateStart(n.y,n.m,n.d);bars.push({label:istLabel(s,{day:'numeric',month:'short'}),value:countViews(items,s,e)})}}
-  else{for(let i=11;i>=0;i--){const m=shiftISTMonth(p.y,p.m,-i),s=istDateStart(m.y,m.m,1),n=shiftISTMonth(m.y,m.m,1),e=istDateStart(n.y,n.m,1);bars.push({label:istLabel(s,{month:'short',year:'2-digit'}),value:countViews(items,s,e)})}}
-  const max=Math.max(1,...bars.map(b=>b.value));
-  return '<div class="analytics-bars" role="img" aria-label="'+(mode==='daily'?'Daily':'Monthly')+' page views">'+bars.map((b,i)=>'<div class="analytics-bar-wrap" title="'+esc(b.label)+': '+b.value+' views"><div class="analytics-bar" style="height:'+Math.max(2,b.value/max*100)+'%"></div><small>'+((mode==='monthly'||i%5===0||i===bars.length-1)?esc(b.label):'&nbsp;')+'</small></div>').join('')+'</div>';
-}
-function analyticsTopPagesHtml(items){
-  const map=new Map();for(const item of items){const key=item.path||'/',row=map.get(key)||{path:key,title:item.title||key,views:0,visitors:new Set()};row.views++;if(item.visitorId)row.visitors.add(item.visitorId);map.set(key,row)}
-  const rows=[...map.values()].sort((a,b)=>b.views-a.views).slice(0,10);
-  if(!rows.length)return '<div class="empty">No page views recorded yet. New visits will appear here.</div>';
-  return '<div class="analytics-table-wrap"><table class="analytics-table"><thead><tr><th>Page</th><th>Views</th><th>Visitors</th></tr></thead><tbody>'+rows.map(r=>'<tr><td><strong>'+esc(r.title)+'</strong><small>'+esc(r.path)+'</small></td><td>'+r.views.toLocaleString('en-IN')+'</td><td>'+r.visitors.size.toLocaleString('en-IN')+'</td></tr>').join('')+'</tbody></table></div>';
-}
-function renderAnalytics(items,total){
-  const host=document.getElementById('atab-analytics');if(!host)return;analyticsCache=items;
-  host.innerHTML='<div class="analytics-head"><div><h3>Website Analytics</h3><p>Page views since tracking was enabled · India Standard Time</p></div><button class="editbtn" onclick="refreshAnalytics()">↻ Refresh</button></div>'+
-  '<div class="analytics-stats">'+analyticsCardsHtml(items)+'<div class="analytics-stat analytics-stat--total"><span>All-time views</span><strong>'+Number(total||0).toLocaleString('en-IN')+'</strong></div></div>'+
-  '<section class="analytics-panel"><div class="analytics-panel-head"><h4>Traffic trend</h4><div class="analytics-toggle"><button class="'+(analyticsGraphMode==='daily'?'on':'')+'" onclick="analyticsGraph(\'daily\')">Daily · 30 days</button><button class="'+(analyticsGraphMode==='monthly'?'on':'')+'" onclick="analyticsGraph(\'monthly\')">Monthly · 12 months</button></div></div><div id="analytics-graph">'+analyticsGraphHtml(items,analyticsGraphMode)+'</div></section>'+
-  '<section class="analytics-panel"><h4>Top pages</h4><p class="analytics-note">Ranked by views across the last two calendar years.</p>'+analyticsTopPagesHtml(items)+'</section>'+
-  '<section class="analytics-panel"><h4>Custom date range</h4><div class="analytics-date-filter"><label>From <input type="date" id="analytics-from"></label><label>To <input type="date" id="analytics-to"></label><button class="editbtn" onclick="loadAnalyticsCustomRange()">Apply</button></div><div id="analytics-custom-result" class="analytics-note">Choose dates to see views and unique browsers.</div></section>'+
-  '<p class="analytics-footnote">Unique browsers use anonymous Firebase browser identities. They are estimates, not cross-device person counts. Admin visits are excluded.</p>';
-}
-async function refreshAnalytics(){
-  if(analyticsBusy)return;analyticsBusy=true;const host=document.getElementById('atab-analytics');if(host)host.innerHTML='<div class="empty">Loading analytics…</div>';
-  try{const r=periodRanges(),items=await window.getDKPageViews(r.lastYear.start,null),total=await window.getDKPageViewTotal();renderAnalytics(items,total)}
-  catch(error){console.error('Analytics load failed:',error);if(host)host.innerHTML='<div class="empty">Analytics could not be loaded. Check Firestore rules deployment and retry.</div>'}
-  finally{analyticsBusy=false}
-}
-function analyticsGraph(mode){
-  analyticsGraphMode=mode;const graph=document.getElementById('analytics-graph');if(graph&&analyticsCache)graph.innerHTML=analyticsGraphHtml(analyticsCache,mode);
-  document.querySelectorAll('.analytics-toggle button').forEach((b,i)=>b.classList.toggle('on',(i===0&&mode==='daily')||(i===1&&mode==='monthly')));
-}
-async function loadAnalyticsCustomRange(){
-  const from=document.getElementById('analytics-from')?.value,to=document.getElementById('analytics-to')?.value,result=document.getElementById('analytics-custom-result');
-  if(!from||!to||!result){if(result)result.textContent='Select both dates.';return}
-  const [fy,fm,fd]=from.split('-').map(Number),[ty,tm,td]=to.split('-').map(Number),start=istDateStart(fy,fm,fd),end=istDateStart(ty,tm,td+1);
-  if(end<=start){result.textContent='The end date must be on or after the start date.';return}
-  result.textContent='Loading selected period…';
-  try{const data=await window.getDKPageViews(start,end),visitors=new Set(data.map(x=>x.visitorId).filter(Boolean)).size;result.innerHTML='<strong>'+data.length.toLocaleString('en-IN')+'</strong> page views · <strong>'+visitors.toLocaleString('en-IN')+'</strong> unique browsers'}
-  catch(error){console.error('Custom analytics range failed:',error);result.textContent='Could not load this date range.'}
-}
 
 // ── NAVIGATION ────────────────────────────────────────
 function routePath(page,id){
@@ -454,12 +378,6 @@ function go(page,id,{sync=true,replace=false}={}){
   else if(page==='quiz'){document.getElementById('nq').classList.add('on');renderQuiz()}
   else if(page==='qplay'&&id){document.getElementById('nq').classList.add('on');renderQuizPlay(id)}
   else if(page==='qdetail'&&id)renderQDetail(id);
-  if(!['admin','adminlogin','cert','notfound'].includes(page)){
-    const trackedPath=routePath(page,id);
-    const trackedTitle=page==='post'?(findPost(id)?.title||'Article'):page==='book'?(findBook(id)?.title||'Library book'):page==='collection'?(findCollection(id)?.title||'Collection'):page==='qplay'||page==='qdetail'?(findQuiz(id)?.title||'Quiz'):({home:'Home',index:'Articles index',collections:'Collections',library:'Library',about:'About',quiz:'Quizzes'}[page]||'DK Blog');
-    const trackView=()=>window.recordDKPageView?.({path:trackedPath,title:trackedTitle,page});
-    if(window.firebaseReady)window.firebaseReady.then(trackView).catch(()=>{});else trackView();
-  }
   window.scrollTo(0,0)
 }
 window.addEventListener('popstate',openCurrentRoute);
@@ -545,7 +463,7 @@ async function renderPost(id){
   el.innerHTML=`<div class="pvh">
     ${postTags(p)}
     <h1>${esc(p.title)}</h1><p class="pmeta">ಬರೆದ ದಿನ: ${p.date}</p></div>
-    <div class="pbody${p.cc==='poem'?' poem':''}${p.html||String(p.body||'').split(/\r?\n/).some((line,index,all)=>line.includes('|')&&index+1<all.length&&/^\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?$/.test(all[index+1].trim()))?' richbody':''}">${postContent(p)}</div>
+    <div class="pbody${p.cc==='poem'?' poem':''}${p.html?' richbody':''}">${postContent(p)}</div>
     <div class="div">✦</div>
     <div class="pactions">
       <button class="lbtn${il?' liked':''}" id="lb${p.id}" onclick="tlike(${p.id})">${il?'♥':'♡'} <span id="lc${p.id}">${lc}</span> ${lc===1?'ಮೆಚ್ಚುಗೆ':'ಮೆಚ್ಚುಗೆಗಳು'}</button>
@@ -1174,7 +1092,6 @@ async function aTab(btn,tab){
     try{await ensureAllPosts()}catch(e){console.error('Admin posts load failed:',e);if(status)status.innerHTML='<div class="empty">Writings could not be loaded.</div>';return}
   }
   if(tab==='posts')renderAdPosts();
-  else if(tab==='analytics')refreshAnalytics();
   else if(tab==='collections')renderAdCollections();
   else if(tab==='library')loadAdminLibrary();
   else if(tab==='cats')renderAdCats();
@@ -1282,55 +1199,50 @@ function richImage(){
   if(!src){alert('Please enter a valid http or https image link.');return}
   richCommand('insertImage',src);
 }
-function richTableHtml(rows){
-  if(!rows.length)return'';
-  const head=rows[0],body=rows.slice(1);
-  return '<table><thead><tr>'+head.map(cell=>'<th>'+esc(cell)+'</th>').join('')+'</tr></thead><tbody>'+
-    body.map(row=>'<tr>'+head.map((_,i)=>'<td>'+esc(row[i]||'')+'</td>').join('')+'</tr>').join('')+
-    '</tbody></table><p><br></p>';
-}
-function parseMarkdownTable(source){
-  const lines=String(source||'').trim().split(/\r?\n/).map(line=>line.trim()).filter(Boolean);
-  if(lines.length<2||!/^\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?$/.test(lines[1]))return null;
-  const cells=line=>line.replace(/^\|/,'').replace(/\|$/,'').split('|').map(value=>value.trim());
-  const headers=cells(lines[0]),rows=lines.slice(2).map(cells);
-  if(headers.length<2)return null;
-  return [headers,...rows.map(row=>headers.map((_,i)=>row[i]||''))];
-}
-function richInsertHtml(html){
-  if(!restoreRichSelection())return;
-  const selection=window.getSelection();
-  if(!selection||!selection.rangeCount)return;
-  const range=selection.getRangeAt(0);range.deleteContents();
-  const fragment=range.createContextualFragment(html),last=fragment.lastChild;
-  range.insertNode(fragment);
-  if(last){range.setStartAfter(last);range.collapse(true);selection.removeAllRanges();selection.addRange(range)}
-  captureRichSelection();
-}
-function richInsertTable(){
-  const rows=Number.parseInt(window.prompt('Number of rows (including header):','4'),10);
-  if(!Number.isInteger(rows)||rows<2||rows>30){if(rows)alert('Enter between 2 and 30 rows.');return}
-  const cols=Number.parseInt(window.prompt('Number of columns:','3'),10);
-  if(!Number.isInteger(cols)||cols<1||cols>12){if(cols)alert('Enter between 1 and 12 columns.');return}
-  const data=Array.from({length:rows},(_,r)=>Array.from({length:cols},(_,c)=>r===0?'Header '+(c+1):''));
-  richInsertHtml(richTableHtml(data));
-}
-function richInsertMarkdownTable(){
-  const source=window.prompt('Paste a Markdown table, including its separator row:','| Name | Age | City |\\n|---|---:|---|\\n| Ravi | 25 | Bengaluru |');
-  if(source===null)return;
-  const rows=parseMarkdownTable(source);
-  if(!rows){alert('Could not recognise a Markdown table. Include a header row and a separator row such as |---|---|.');return}
-  richInsertHtml(richTableHtml(rows));
-}
 function richPastePlainText(event){
+  event.preventDefault();
   const text=event.clipboardData?.getData('text/plain')||'';
-  const rows=parseMarkdownTable(text);
-  if(rows){event.preventDefault();richInsertHtml(richTableHtml(rows));return}
-  event.preventDefault();richCommand('insertText',text);
+  const html=markdownTextToHtml(text);
+  if(/<table>/.test(html))richCommand('insertHTML',safePostHtml(html));
+  else richCommand('insertText',text);
+}
+function editorPlainTextBlock(node){
+  if(node.nodeType!==Node.ELEMENT_NODE||!['P','DIV'].includes(node.tagName))return null;
+  if(Array.from(node.children).some(child=>child.tagName!=='BR'))return null;
+  return String(node.innerText||node.textContent||'').replace(/\r/g,'');
+}
+function convertMarkdownTablesInEditor(editor){
+  let nodes=Array.from(editor.childNodes),expanded=[];
+  for(const node of nodes){
+    const text=editorPlainTextBlock(node);
+    if(text===null){expanded.push(node);continue}
+    const lines=text.split('\n');
+    if(lines.length===1){expanded.push(node);continue}
+    for(const line of lines){const block=document.createElement(node.tagName.toLowerCase());if(line)block.textContent=line;else block.append(document.createElement('br'));expanded.push(block)}
+    node.remove();
+  }
+  editor.replaceChildren(...expanded);nodes=Array.from(editor.childNodes);
+  for(let i=0;i<nodes.length-1;){
+    const headers=markdownTableCells(editorPlainTextBlock(nodes[i])||''),alignments=markdownTableAlignments(editorPlainTextBlock(nodes[i+1])||'');
+    if(!headers||!alignments||headers.length!==alignments.length){i++;continue}
+    const rows=[];let end=i+2;
+    while(end<nodes.length){
+      const rowText=editorPlainTextBlock(nodes[end]);if(rowText===null||!rowText.trim())break;
+      const row=markdownTableCells(rowText);if(!row||row.length!==headers.length)break;
+      rows.push(row);end++;
+    }
+    const template=document.createElement('template');template.innerHTML=markdownTableHtml(headers,alignments,rows);
+    const table=template.content.firstElementChild,reference=nodes[end]||null;
+    nodes.slice(i,end).forEach(node=>node.remove());
+    editor.insertBefore(table,reference);
+    nodes=Array.from(editor.childNodes);
+    const tableIndex=nodes.indexOf(table);i=tableIndex+1;
+  }
 }
 function richEditorHtml(){
   const editor=richEditor();if(!editor)return'';
   normaliseRichFontSize();
+  convertMarkdownTablesInEditor(editor);
   return safePostHtml(editor.innerHTML).trim();
 }
 function richEditorText(){
@@ -1385,15 +1297,13 @@ function buildFormHtml(){
           <span class="rich-toolbar__break"></span>
           <button type="button" onmousedown="event.preventDefault()" onclick="richLink()" title="Add link">🔗</button>
           <button type="button" onmousedown="event.preventDefault()" onclick="richImage()" title="Add image from a link">🖼</button>
-          <button type="button" onmousedown="event.preventDefault()" onclick="richInsertTable()" title="Insert an editable table">▦ Table</button>
-          <button type="button" onmousedown="event.preventDefault()" onclick="richInsertMarkdownTable()" title="Insert a table from Markdown syntax">MD Table</button>
           <button type="button" onmousedown="event.preventDefault()" onclick="richClearFormatting()" title="Clear selected formatting">Tx</button>
           <button type="button" onmousedown="event.preventDefault()" onclick="richCommand('undo')" title="Undo">↶</button>
           <button type="button" onmousedown="event.preventDefault()" onclick="richCommand('redo')" title="Redo">↷</button>
         </div>
         <div id="f-b" class="rich-editor__body" contenteditable="true" role="textbox" aria-multiline="true" spellcheck="true" data-placeholder="Write your post here..." oninput="captureRichSelection()" onkeyup="captureRichSelection()" onmouseup="captureRichSelection()" onfocus="captureRichSelection()" onpaste="richPastePlainText(event)"></div>
       </div>
-      <p class="rich-editor__hint">For a sub-list, make a list first, then place the cursor in an item and use ⇥.</p>
+      <p class="rich-editor__hint">Paste or type a Markdown table with pipe-separated columns and a divider row (for example, <code>| Name | Value |</code> and <code>| --- | --- |</code>). Tables are formatted when you save.</p>
     </div>
     <div class="fbts"><button class="savebtn" onclick="savePost()">💾 Save</button><button class="cancelbtn" onclick="cancelForm()">Cancel</button></div>
   </div>`
@@ -1411,7 +1321,7 @@ async function savePost(){
   const title=document.getElementById('f-t').value.trim(),langV=document.getElementById('f-l').value;
   const catKey=document.getElementById('f-c').value,subcat=document.getElementById('f-sc').value;
   const date=document.getElementById('f-d').value.trim(),exc=document.getElementById('f-e').value.trim();
-  const body=richEditorText(),html=richEditorHtml(),collectionId=document.getElementById('f-col').value,collectionOrder=Number.parseInt(document.getElementById('f-co').value,10);
+  const html=richEditorHtml(),body=richEditorText(),collectionId=document.getElementById('f-col').value,collectionOrder=Number.parseInt(document.getElementById('f-co').value,10);
   if(!title||!catKey||!body){alert('Title, Category, and Body are required.');return}
   const previous=editId?POSTS.find(x=>x.id===editId):null;
   const post={...(previous||{}),id:editId||Date.now(),title,lang:langV,lc:LC[langV]||'kn',cat:CATS[catKey].label,cc:catKey,subcat:subcat||'',collectionId,collectionOrder:collectionId&&Number.isInteger(collectionOrder)&&collectionOrder>0?collectionOrder:null,date:date||todayStr(),exc:exc||autoExc(body),body,html};
