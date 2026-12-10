@@ -9,6 +9,7 @@ let POSTS=[],COLLECTIONS=[],BOOKS=[],postsLoading=true,collectionsLoading=true,l
 let Q=null,QA=[],qDraft=[],editQId=false,certDraft=null,qSubmitted=false,qSubmissionQuizId=null,qSubmissionCheckInFlight=false,qSubmitting=false,qSavedResult=null,prizeExportData=null,qQuizStartedId=null;
 let adminAuth=false,editId=null,collectionEditId=null,bookEditId=null,catF='all',searchQ='',librarySearchQ='',libraryAvailability='all',librarySort='bookIdAsc',libraryRequests=[],libraryAdminLoading=false,participantStatus=null,participantSort={field:'score',direction:'desc'},commentCache=new Map();
 let sandboxMode=false,SANDBOX_POSTS=[];
+let analyticsDays=30;
 const HOME_PAGE_SIZE=12;
 let archiveMore=true,archiveBusy=false,libraryMore=true,libraryCounts=null;
 async function loadMoreArchivedQuizzes(){
@@ -393,6 +394,7 @@ function go(page,id,{sync=true,replace=false}={}){
   else if(page==='quiz'){document.getElementById('nq').classList.add('on');renderQuiz()}
   else if(page==='qplay'&&id){document.getElementById('nq').classList.add('on');renderQuizPlay(id)}
   else if(page==='qdetail'&&id)renderQDetail(id);
+  if(window.recordDKPageView)window.recordDKPageView({path:routePath(page,id),title:document.title,page}).catch(error=>console.warn('Page view tracking failed:',error));
   window.scrollTo(0,0)
 }
 window.addEventListener('popstate',openCurrentRoute);
@@ -1115,6 +1117,28 @@ async function aTab(btn,tab){
     try{Q=await window.getFirestoreAdminQuiz();renderAdQuiz()}
     catch(error){console.error('Private quiz load failed:',error);document.getElementById('atab-quiz').innerHTML='<div class="empty">Private quiz data could not be loaded. Refresh and try again.</div>'}
   }
+  else if(tab==='analytics')loadAdminAnalytics();
+}
+async function loadAdminAnalytics(){
+  const host=document.getElementById('atab-analytics');if(!host)return;
+  host.innerHTML='<h3 class="admin-section-title">Site Analytics</h3><div class="empty">Loading analytics…</div>';
+  try{
+    const end=new Date(),start=new Date(end.getTime()-analyticsDays*86400000);
+    const [views,allTime]=await Promise.all([window.getDKPageViews(start,end),window.getDKPageViewTotal()]);
+    const unique=new Set(views.map(view=>view.visitorId).filter(Boolean)).size,dailyCounts=new Map(),topPages=new Map();
+    for(const view of views){
+      const date=view.createdAt?.toDate?view.createdAt.toDate():new Date(view.createdAt),day=date.toISOString().slice(0,10);
+      dailyCounts.set(day,(dailyCounts.get(day)||0)+1);
+      const path=view.path||'/',entry=topPages.get(path)||{title:view.title||path,count:0};entry.count++;topPages.set(path,entry);
+    }
+    const days=Array.from({length:Math.min(analyticsDays,14)},(_,index)=>new Date(end.getTime()-(Math.min(analyticsDays,14)-index-1)*86400000).toISOString().slice(0,10));
+    const maxViews=Math.max(1,...days.map(day=>dailyCounts.get(day)||0));
+    const dailyHtml=days.map(day=>{const count=dailyCounts.get(day)||0,label=new Date(day+'T12:00:00Z').toLocaleDateString('en-IN',{day:'numeric',month:'short'});return`<div class="analytics-bar-row"><span>${label}</span><div class="analytics-bar-track"><i style="width:${Math.round(count/maxViews*100)}%"></i></div><b>${count}</b></div>`}).join('');
+    const topHtml=[...topPages.entries()].sort((a,b)=>b[1].count-a[1].count).slice(0,8).map(([path,item])=>`<div class="analytics-top-row"><span>${esc(item.title)}<small>${esc(path)}</small></span><b>${item.count}</b></div>`).join('');
+    host.innerHTML=`<div class="analytics-header"><div><h3 class="admin-section-title">Site Analytics</h3><p>Public page views recorded from this release onward.</p></div><label>Range <select id="analytics-range" onchange="analyticsDays=Number(this.value);loadAdminAnalytics()"><option value="7"${analyticsDays===7?' selected':''}>7 days</option><option value="30"${analyticsDays===30?' selected':''}>30 days</option><option value="90"${analyticsDays===90?' selected':''}>90 days</option></select></label></div>
+      <div class="analytics-stats"><div><span>Views in range</span><strong>${views.length}</strong></div><div><span>Unique visitors</span><strong>${unique}</strong></div><div><span>All-time views</span><strong>${allTime}</strong></div></div>
+      <div class="analytics-grid"><section class="analytics-card"><h4>Daily views · recent 14 days</h4>${views.length?`<div class="analytics-bars">${dailyHtml}</div>`:'<p class="analytics-empty">No page views yet. Public visits will appear here as tracking collects data.</p>'}</section><section class="analytics-card"><h4>Most viewed pages</h4>${topHtml||'<p class="analytics-empty">No page views recorded in this range.</p>'}</section></div>`;
+  }catch(error){console.error('Analytics load failed:',error);host.innerHTML='<h3 class="admin-section-title">Site Analytics</h3><div class="empty">Analytics could not be loaded. Please refresh and try again.</div>'}
 }
 async function renderAdmin(){
   document.querySelectorAll('.adtab').forEach((b,i)=>b.classList.toggle('on',i===0));
