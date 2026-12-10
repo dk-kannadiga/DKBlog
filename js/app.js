@@ -8,6 +8,7 @@ const LC={'ಕನ್ನಡ':'kn','English':'en','Mixed':'mixed'};
 let POSTS=[],COLLECTIONS=[],BOOKS=[],postsLoading=true,collectionsLoading=true,libraryLoading=false,libraryLoaded=false,contentLoading=true,CATS=JSON.parse(JSON.stringify(DC)),likes={},likedMe=new Set();
 let Q=null,QA=[],qDraft=[],editQId=false,certDraft=null,qSubmitted=false,qSubmissionQuizId=null,qSubmissionCheckInFlight=false,qSubmitting=false,qSavedResult=null,prizeExportData=null,qQuizStartedId=null;
 let adminAuth=false,editId=null,collectionEditId=null,bookEditId=null,catF='all',searchQ='',librarySearchQ='',libraryAvailability='all',librarySort='bookIdAsc',libraryRequests=[],libraryAdminLoading=false,participantStatus=null,participantSort={field:'score',direction:'desc'},commentCache=new Map();
+let sandboxMode=false,SANDBOX_POSTS=[];
 const HOME_PAGE_SIZE=12;
 let archiveMore=true,archiveBusy=false,libraryMore=true,libraryCounts=null;
 async function loadMoreArchivedQuizzes(){
@@ -1111,27 +1112,36 @@ async function aTab(btn,tab){
 async function renderAdmin(){
   document.querySelectorAll('.adtab').forEach((b,i)=>b.classList.toggle('on',i===0));
   document.querySelectorAll('.adtabc').forEach((c,i)=>c.classList.toggle('on',i===0));
-  document.getElementById('afw').innerHTML='';document.getElementById('cfw').innerHTML='';document.getElementById('libfw').innerHTML='';editId=null;collectionEditId=null;bookEditId=null;
+  document.getElementById('afw').innerHTML='';document.getElementById('cfw').innerHTML='';document.getElementById('libfw').innerHTML='';editId=null;sandboxMode=false;collectionEditId=null;bookEditId=null;
   const list=document.getElementById('apl');
   if(!postsFullyLoaded){
     list.innerHTML='<div class="empty">Loading all writings...</div>';
     try{await ensureAllPosts()}catch(e){console.error('Admin posts load failed:',e);list.innerHTML='<div class="empty">Writings could not be loaded.</div>';return}
   }
+  try{SANDBOX_POSTS=await window.getFirestoreSandboxPosts()}catch(e){console.error('Sandbox articles load failed:',e);SANDBOX_POSTS=[];document.getElementById('aspl').innerHTML='<div class="empty">Sandbox articles could not be loaded.</div>'}
   renderAdPosts()
 }
 
 // ── ADMIN: POSTS ──────────────────────────────────────
 function renderAdPosts(){
   const el=document.getElementById('apl');
-  if(!POSTS.length){el.innerHTML='<div class="empty">No posts yet.</div>';return}
-  el.innerHTML=[...POSTS].reverse().map(p=>`<div class="apost">
+  el.innerHTML=POSTS.length?[...POSTS].reverse().map(p=>`<div class="apost">
     <div class="apost-info"><div class="apost-title">${esc(p.title)}</div>
     <div class="apost-meta">${esc(p.cat)}${p.subcat?' · '+esc(p.subcat):''}${findCollection(p.collectionId)?' · '+esc(findCollection(p.collectionId).title):''} · ${esc(p.lang)} · ${p.date}</div></div>
     <div class="apost-acts" id="da${p.id}">
       <button class="editbtn" onclick="startEdit(${p.id})">Edit</button>
       <button class="delbtn" onclick="askDel(${p.id})">Delete</button>
     </div>
-  </div>`).join('')
+  </div>`).join(''):'<div class="empty">No published articles yet.</div>';
+  renderAdSandboxPosts()
+}
+function renderAdSandboxPosts(){
+  const el=document.getElementById('aspl');if(!el)return;
+  el.innerHTML=SANDBOX_POSTS.length?[...SANDBOX_POSTS].reverse().map(p=>`<div class="apost sandbox-article">
+    <div class="apost-info"><div class="apost-title">${esc(p.title)}</div><div class="apost-meta">${esc(p.cat||'Uncategorized')} · ${esc(p.lang||'')} · ${esc(p.date||'')}</div>
+    <details class="sandbox-preview"><summary>Preview article</summary><div class="pbody richbody">${postContent(p)}</div></details></div>
+    <div class="apost-acts" id="sda${p.id}"><button class="editbtn" onclick="startEditSandbox(${p.id})">Edit</button><button class="delbtn" onclick="askDelSandbox(${p.id})">Delete</button></div>
+  </div>`).join(''):'<div class="empty">No sandbox articles yet. Create one to try the editor safely.</div>'
 }
 function askDel(id){
   const el=document.getElementById('da'+id);if(!el)return;
@@ -1144,7 +1154,9 @@ async function delPost(id){
   try{await window.deleteFirestorePost(post);POSTS=POSTS.filter(x=>x.id!==id);renderAdPosts()}
   catch(e){console.error('Post deletion failed:',e);alert('The post could not be deleted. Please try again.')}
 }
-function subsHtml(catKey,selSub){
+function askDelSandbox(id){const el=document.getElementById('sda'+id);if(!el)return;el.innerHTML=`<span style="font-size:.78rem;color:var(--il)">Delete test article?</span><button class="delbtn hot" onclick="delSandboxPost(${id})">Yes</button><button class="cancelbtn" style="padding:5px 10px;font-size:.8rem" onclick="renderAdSandboxPosts()">No</button>`}
+async function delSandboxPost(id){const post=SANDBOX_POSTS.find(x=>x.id===id);if(!post)return;try{await window.deleteFirestoreSandboxPost(post);SANDBOX_POSTS=SANDBOX_POSTS.filter(x=>x.id!==id);renderAdSandboxPosts()}catch(e){console.error('Sandbox article deletion failed:',e);alert('The sandbox article could not be deleted. Please try again.')}}
+function subsHtml(function subsHtml(catKey,selSub){
   if(!catKey||!CATS[catKey])return'<option value="">— choose a main category first —</option>';
   return'<option value="">— Select sub-category —</option>'+CATS[catKey].subs.map(s=>`<option value="${esc(s)}"${s===selSub?' selected':''}>${esc(s)}</option>`).join('')
 }
@@ -1262,9 +1274,9 @@ function setRichEditorContent(post){
   richSelection=null;
 }
 function buildFormHtml(){
-  const p=editId?POSTS.find(x=>x.id===editId):null;
+  const sourcePosts=sandboxMode?SANDBOX_POSTS:POSTS,p=editId?sourcePosts.find(x=>x.id===editId):null;
   const catOpts=Object.keys(CATS).map(k=>`<option value="${k}"${p&&p.cc===k?' selected':''}>${esc(CATS[k].label)}</option>`).join('');
-  return`<div class="aform"><h3>${p?'Edit Post':'New Post'}</h3>
+  return`<div class="aform"><h3>${sandboxMode?(p?'Edit Sandbox Article':'New Sandbox Article'):(p?'Edit Post':'New Post')}</h3>${sandboxMode?'<p class="sandbox-form-note">Private test content: it is saved separately, stays off the public site, and never triggers subscriber email.</p>':''}
     <div class="frow"><label>Title</label><input type="text" id="f-t" placeholder="Title"></div>
     <div class="frow2">
       <div class="frow"><label>Language</label><select id="f-l">
@@ -1316,31 +1328,34 @@ function buildFormHtml(){
     <div class="fbts"><button class="savebtn" onclick="savePost()">💾 Save</button><button class="cancelbtn" onclick="cancelForm()">Cancel</button></div>
   </div>`
 }
-function startAdd(){editId=null;document.getElementById('afw').innerHTML=buildFormHtml();document.getElementById('f-d').value=todayStr();document.getElementById('afw').scrollIntoView({behavior:'smooth',block:'start'})}
+function startAdd(){sandboxMode=false;editId=null;document.getElementById('afw').innerHTML=buildFormHtml();document.getElementById('f-d').value=todayStr();document.getElementById('afw').scrollIntoView({behavior:'smooth',block:'start'})}
+function startAddSandbox(){sandboxMode=true;editId=null;document.getElementById('afw').innerHTML=buildFormHtml();document.getElementById('f-d').value=todayStr();document.getElementById('afw').scrollIntoView({behavior:'smooth',block:'start'})}
 function startEdit(id){
-  editId=id;const p=POSTS.find(x=>x.id===id);if(!p)return;
+  sandboxMode=false;editId=id;const p=POSTS.find(x=>x.id===id);if(!p)return;
   document.getElementById('afw').innerHTML=buildFormHtml();
   document.getElementById('f-t').value=p.title;document.getElementById('f-d').value=p.date;
   document.getElementById('f-e').value=p.exc||'';setRichEditorContent(p);document.getElementById('f-co').value=Number(p.collectionOrder)>0?p.collectionOrder:'';
   document.getElementById('afw').scrollIntoView({behavior:'smooth',block:'start'})
 }
-function cancelForm(){document.getElementById('afw').innerHTML='';editId=null}
+function startEditSandbox(id){sandboxMode=true;editId=id;const p=SANDBOX_POSTS.find(x=>x.id===id);if(!p)return;document.getElementById('afw').innerHTML=buildFormHtml();document.getElementById('f-t').value=p.title;document.getElementById('f-d').value=p.date||todayStr();document.getElementById('f-e').value=p.exc||'';setRichEditorContent(p);document.getElementById('f-co').value='';document.getElementById('afw').scrollIntoView({behavior:'smooth',block:'start'})}
+function cancelForm(){document.getElementById('afw').innerHTML='';editId=null;sandboxMode=false}
 async function savePost(){
   const title=document.getElementById('f-t').value.trim(),langV=document.getElementById('f-l').value;
   const catKey=document.getElementById('f-c').value,subcat=document.getElementById('f-sc').value;
   const date=document.getElementById('f-d').value.trim(),exc=document.getElementById('f-e').value.trim();
   const html=richEditorHtml(),body=richEditorText(),collectionId=document.getElementById('f-col').value,collectionOrder=Number.parseInt(document.getElementById('f-co').value,10);
   if(!title||!catKey||!body){alert('Title, Category, and Body are required.');return}
-  const previous=editId?POSTS.find(x=>x.id===editId):null;
-  const post={...(previous||{}),id:editId||Date.now(),title,lang:langV,lc:LC[langV]||'kn',cat:CATS[catKey].label,cc:catKey,subcat:subcat||'',collectionId,collectionOrder:collectionId&&Number.isInteger(collectionOrder)&&collectionOrder>0?collectionOrder:null,date:date||todayStr(),exc:exc||autoExc(body),body,html};
+  const sourcePosts=sandboxMode?SANDBOX_POSTS:POSTS,previous=editId?sourcePosts.find(x=>x.id===editId):null;
+  const post={...(previous||{}),id:editId||Date.now(),title,lang:langV,lc:LC[langV]||'kn',cat:CATS[catKey].label,cc:catKey,subcat:subcat||'',collectionId:sandboxMode?'':collectionId,collectionOrder:sandboxMode?null:(collectionId&&Number.isInteger(collectionOrder)&&collectionOrder>0?collectionOrder:null),date:date||todayStr(),exc:exc||autoExc(body),body,html};
+  const savingSandbox=sandboxMode;
   try{
-    await svP(post);
-    if(editId){const i=POSTS.findIndex(x=>x.id===editId);if(i>=0)POSTS[i]=post}else POSTS.unshift(post);
-    cancelForm();renderAdPosts();renderHome();
+    if(savingSandbox){await window.saveFirestoreSandboxPost(post);if(editId){const i=SANDBOX_POSTS.findIndex(x=>x.id===editId);if(i>=0)SANDBOX_POSTS[i]=post}else SANDBOX_POSTS.unshift(post)}
+    else{await svP(post);if(editId){const i=POSTS.findIndex(x=>x.id===editId);if(i>=0)POSTS[i]=post}else POSTS.unshift(post)}
+    cancelForm();renderAdPosts();if(!savingSandbox)renderHome();
   }catch(e){console.error('Post save failed:',e);alert('The post could not be saved. Please try again.')}
 }
 
-// ── ADMIN: COLLECTIONS ─────────────────────────────────
+// ── ADMIN: COLLECTIONS// ── ADMIN: COLLECTIONS ─────────────────────────────────
 function sortCollections(){COLLECTIONS.sort((a,b)=>String(a.title||'').localeCompare(String(b.title||''),'kn'))}
 function renderAdCollections(){
   const el=document.getElementById('cpl');
