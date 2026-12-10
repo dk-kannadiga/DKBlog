@@ -266,8 +266,8 @@ function postContent(p){
 function markdownTablesInHtml(html){
   const clean=safePostHtml(html);
   if(/^(?:[^<]|<br\s*\/?>)*$/i.test(clean)){
-    const text=document.createElement('div');text.innerHTML=clean.replace(/<br\\s*\\/?>/gi,'\\n');
-    const source=text.innerText||text.textContent||'',lines=source.split(/\r?\n/);
+    const text=document.createElement('div');text.innerHTML=clean.replace(/<br\s*\/?>/gi,'\n');
+    const source=text.textContent||'',lines=source.split(/\r?\n/);
     const hasTable=lines.some((line,index)=>{const headers=markdownTableCells(line),alignments=markdownTableAlignments(lines[index+1]||'');return headers&&alignments&&headers.length===alignments.length});
     if(hasTable)return safePostHtml(markdownTextToHtml(source));
   }
