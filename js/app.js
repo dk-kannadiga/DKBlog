@@ -1271,6 +1271,7 @@ function richPastePlainText(event){
   else richCommand('insertText',text);
 }
 function editorPlainTextBlock(node){
+  if(node.nodeType===Node.TEXT_NODE)return node.textContent||'';
   if(node.nodeType!==Node.ELEMENT_NODE||!['P','DIV'].includes(node.tagName))return null;
   const inlineTags=new Set(['A','B','BR','CODE','EM','I','SPAN','STRONG','U']);
   if(Array.from(node.querySelectorAll('*')).some(child=>!inlineTags.has(child.tagName)))return null;
@@ -1289,7 +1290,7 @@ function convertMarkdownTablesInEditor(editor){
     if(text===null){expanded.push(node);continue}
     const lines=text.split('\n');
     if(lines.length===1){expanded.push(node);continue}
-    for(const line of lines){const block=document.createElement(node.tagName.toLowerCase());if(line)block.textContent=line;else block.append(document.createElement('br'));expanded.push(block)}
+    for(const line of lines){const block=document.createElement(node.nodeType===Node.TEXT_NODE?'div':node.tagName.toLowerCase());if(line)block.textContent=line;else block.append(document.createElement('br'));expanded.push(block)}
     node.remove();
   }
   editor.replaceChildren(...expanded);nodes=Array.from(editor.childNodes);
