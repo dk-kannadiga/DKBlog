@@ -200,6 +200,30 @@ window.deleteFirestorePost = async function (post) {
   await deleteDoc(doc(db, "posts", post.firestoreId || String(post.id)));
 };
 
+window.getFirestoreSandboxPosts = async function () {
+  await requireUser();
+  if (!owner) throw new Error("Owner authentication required.");
+  const snapshot = await getDocs(collection(db, "sandboxPosts"));
+  return snapshot.docs
+    .map((post) => ({ ...post.data(), firestoreId: post.id }))
+    .sort((a, b) => Number(b.id || 0) - Number(a.id || 0));
+};
+window.saveFirestoreSandboxPost = async function (post) {
+  await requireUser();
+  if (!owner) throw new Error("Owner authentication required.");
+  const { firestoreId, ...postData } = post;
+  await setDoc(
+    doc(db, "sandboxPosts", firestoreId || String(postData.id)),
+    { ...postData, updatedAt: serverTimestamp() },
+    { merge: true },
+  );
+};
+window.deleteFirestoreSandboxPost = async function (post) {
+  await requireUser();
+  if (!owner) throw new Error("Owner authentication required.");
+  await deleteDoc(doc(db, "sandboxPosts", post.firestoreId || String(post.id)));
+};
+
 window.getFirestoreCollections = async function () {
   const snapshot = await getDocs(collection(db, "collections"));
   return snapshot.docs
