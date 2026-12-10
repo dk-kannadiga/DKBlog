@@ -264,8 +264,15 @@ function postContent(p){
   return p.html?coverHtml+markdownTablesInHtml(p.html):safePostHtml(markdownTextToHtml(p.body||''))
 }
 function markdownTablesInHtml(html){
+  const clean=safePostHtml(html);
+  if(/^(?:[^<]|<br\s*\/?>)*$/i.test(clean)){
+    const text=document.createElement('div');text.innerHTML=clean;
+    const source=text.innerText||text.textContent||'',lines=source.split(/\r?\n/);
+    const hasTable=lines.some((line,index)=>{const headers=markdownTableCells(line),alignments=markdownTableAlignments(lines[index+1]||'');return headers&&alignments&&headers.length===alignments.length});
+    if(hasTable)return safePostHtml(markdownTextToHtml(source));
+  }
   const template=document.createElement('template');
-  template.innerHTML=safePostHtml(html);
+  template.innerHTML=clean;
   convertMarkdownTablesInEditor(template.content);
   return safePostHtml(template.innerHTML)
 }
