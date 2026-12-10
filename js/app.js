@@ -269,7 +269,7 @@ function markdownTablesInHtml(html){
   if(/^(?:[^<]|<br\s*\/?>)*$/i.test(clean)){
     const text=document.createElement('div');text.innerHTML=clean.replace(/<br\s*\/?>/gi,'\n');
     const source=text.textContent||'',lines=source.split(/\r?\n/);
-    const hasTable=lines.some((line,index)=>{const headers=markdownTableCells(line),alignments=markdownTableAlignments(lines[index+1]||'');return headers&&alignments&&headers.length===alignments.length});
+    const hasTable=lines.some((line,index)=>{const headers=markdownTableCells(line),alignments=markdownTableAlignments(lines[index+1]||''),noHeaderAlignments=markdownTableAlignments(line),firstRow=markdownTableCells(lines[index+1]||'');return(headers&&alignments&&headers.length===alignments.length)||(noHeaderAlignments&&firstRow&&noHeaderAlignments.length===firstRow.length)});
     if(hasTable)return safePostHtml(markdownTextToHtml(source));
   }
   const template=document.createElement('template');
@@ -296,7 +296,8 @@ function markdownTableAlignments(line){
 }
 function markdownTableHtml(headers,alignments,rows){
   const cell=(tag,value,index)=>{const align=alignments[index],className=align?` class="md-align-${align}"`:'';return`<${tag}${className}>${esc(value)}</${tag}>`};
-  return`<table><thead><tr>${headers.map((value,index)=>cell('th',value,index)).join('')}</tr></thead><tbody>${rows.map(row=>`<tr>${headers.map((_,index)=>cell('td',row[index]||'',index)).join('')}</tr>`).join('')}</tbody></table>`
+  const head=headers.length?`<thead><tr>${headers.map((value,index)=>cell('th',value,index)).join('')}</tr></thead>`:'',width=headers.length||alignments.length;
+  return`<table>${head}<tbody>${rows.map(row=>`<tr>${Array.from({length:width},(_,index)=>cell('td',row[index]||'',index)).join('')}</tr>`).join('')}</tbody></table>`
 }
 function markdownTextToHtml(value){
   const lines=String(value||'').replace(/\r\n?/g,'\n').split('\n'),output=[];let paragraph=[];
@@ -310,6 +311,15 @@ function markdownTextToHtml(value){
         rows.push(row);i++;
       }
       output.push(markdownTableHtml(headers,alignments,rows));continue;
+    }
+    const noHeaderAlignments=markdownTableAlignments(lines[i]),firstRow=markdownTableCells(lines[i+1]||'');
+    if(noHeaderAlignments&&firstRow&&noHeaderAlignments.length===firstRow.length){
+      flush();const rows=[];i++;
+      while(i<lines.length&&lines[i].trim()){
+        const row=markdownTableCells(lines[i]);if(!row||row.length!==noHeaderAlignments.length)break;
+        rows.push(row);i++;
+      }
+      output.push(markdownTableHtml([],noHeaderAlignments,rows));continue;
     }
     if(lines[i].trim())paragraph.push(lines[i]);else flush();i++;
   }
@@ -1274,12 +1284,17 @@ function convertMarkdownTablesInEditor(editor){
   }
   editor.replaceChildren(...expanded);nodes=Array.from(editor.childNodes);
   for(let i=0;i<nodes.length-1;){
-    const headers=markdownTableCells(editorPlainTextBlock(nodes[i])||''),alignments=markdownTableAlignments(editorPlainTextBlock(nodes[i+1])||'');
-    if(!headers||!alignments||headers.length!==alignments.length){i++;continue}
-    const rows=[];let end=i+2;
+    const current=editorPlainTextBlock(nodes[i])||'',next=editorPlainTextBlock(nodes[i+1])||'';
+    let headers=markdownTableCells(current),alignments=markdownTableAlignments(next),rowStart=i+2;
+    if(!headers||!alignments||headers.length!==alignments.length){
+      alignments=markdownTableAlignments(current);const firstRow=markdownTableCells(next);
+      if(!alignments||!firstRow||alignments.length!==firstRow.length){i++;continue}
+      headers=[];rowStart=i+1;
+    }
+    const width=headers.length||alignments.length,rows=[];let end=rowStart;
     while(end<nodes.length){
       const rowText=editorPlainTextBlock(nodes[end]);if(rowText===null||!rowText.trim())break;
-      const row=markdownTableCells(rowText);if(!row||row.length!==headers.length)break;
+      const row=markdownTableCells(rowText);if(!row||row.length!==width)break;
       rows.push(row);end++;
     }
     const template=document.createElement('template');template.innerHTML=markdownTableHtml(headers,alignments,rows);
@@ -1355,7 +1370,7 @@ function buildFormHtml(){
         </div>
         <div id="f-b" class="rich-editor__body" contenteditable="true" role="textbox" aria-multiline="true" spellcheck="true" data-placeholder="Write your post here..." oninput="captureRichSelection()" onkeyup="captureRichSelection()" onmouseup="captureRichSelection()" onfocus="captureRichSelection()" onpaste="richPastePlainText(event)"></div>
       </div>
-      <p class="rich-editor__hint">Paste or type a Markdown table with pipe-separated columns and a divider row (for example, <code>| Name | Value |</code> and <code>| --- | --- |</code>). Tables are formatted when you save.</p>
+      <p class="rich-editor__hint">For a table with headers, start with a header row then a divider. For a grid with no header, start with a divider row (for example, <code>| --- | --- |</code>) and put the data rows below it.</p>
     </div>
     <div class="fbts"><button class="savebtn" onclick="savePost()">💾 Save</button><button class="cancelbtn" onclick="cancelForm()">Cancel</button></div>
   </div>`
