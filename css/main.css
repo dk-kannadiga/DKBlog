@@ -356,3 +356,13 @@ footer a:hover{opacity:.9}
   .collection-card{padding:18px}.collection-view__head{align-items:flex-start}.collection-post{padding:14px;gap:11px}.collection-reading__actions{grid-template-columns:1fr 1fr}.collection-reading__actions>span{display:none}.collection-reading__actions .back:last-child{justify-self:start;text-align:left}
   .library-stats{gap:6px}.library-stat{padding:12px 4px}.library-stat span{font-size:.68rem}.library-stat strong{font-size:1.4rem}.library-toolbar{display:block}.library-filter{width:100%;margin-top:10px}.library-card{padding:13px;gap:12px}.library-cover{width:78px;height:112px}.library-book-view{gap:20px}.library-book-cover{width:min(220px,72vw);margin:0 auto}.library-book-info h1{font-size:1.55rem}.library-request{padding:18px;margin-top:28px}.library-admin-request{display:block}.library-admin-request .apost-acts{margin-top:12px}
 }
+.sandbox-heading{font-family:'Playfair Display','Noto Sans Kannada',serif;color:var(--gd);font-size:1rem;margin:24px 0 10px;padding-bottom:7px;border-bottom:1px solid var(--gl)}
+.sandbox-panel{margin-top:36px;padding:20px;background:var(--pd);border:1px dashed var(--gd);border-radius:10px}
+.sandbox-panel__header{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap}
+.sandbox-panel__header h3{font-family:'Playfair Display','Noto Sans Kannada',serif;color:var(--ac);margin:0 0 5px}
+.sandbox-panel__header p,.sandbox-form-note{font-size:.84rem;color:var(--il);line-height:1.55;margin:0 0 14px}
+.sandbox-panel__header .addbtn{margin-bottom:10px}
+.sandbox-article{border-style:dashed}
+.sandbox-preview{margin-top:10px;color:var(--il);font-size:.82rem}
+.sandbox-preview summary{cursor:pointer;color:var(--ac);font-weight:600}
+.sandbox-preview .pbody{margin-top:12px;padding:14px;background:var(--cb);border:1px solid var(--gl);border-radius:6px;max-height:420px;overflow:auto}
