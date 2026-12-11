@@ -231,6 +231,17 @@ function currentItems_() {
   return items;
 }
 function subjectFor_(items) { return items.length === 1 ? KIND[items[0].kind] + ': ' + items[0].title : CFG.brand + ' — ಹೊಸ ಪ್ರಕಟಣೆಗಳು'; }
+function pendingAlertRows_() {
+  const s = sh_(TAB.alerts), v = s.getDataRange().getValues();
+  for (let i = 1; i < v.length; i++) if (v[i][3] === 'pending' || v[i][3] === 'partial') return { sheet: s, row: i + 1, id: String(v[i][0]), created: new Date(v[i][1]), items: JSON.parse(v[i][2]), status: String(v[i][3]) };
+  return null;
+}
+function eligibleAlertRecipients_(batch) {
+  const data = sh_(TAB.subs).getDataRange().getValues();
+  const d = sh_(TAB.deliveries), dv = d.getLastRow() < 2 ? [] : d.getRange(2, 1, d.getLastRow() - 1, 2).getValues();
+  const sent = new Set(dv.map(r => String(r[0]) + '|' + String(r[1]).toLowerCase()));
+  return data.slice(1).filter(r => r[1] === 'confirmed' && r[4] && new Date(r[4]) <= batch.created && !sent.has(batch.id + '|' + String(r[0]).toLowerCase()));
+}
 function pollAlerts(e) {
   ownerOnly_(e);
   const lock = LockService.getScriptLock(); if (!lock.tryLock(1000)) return;
@@ -244,14 +255,15 @@ function pollAlerts(e) {
       sh_(TAB.alerts).appendRow([id, new Date(), JSON.stringify(toSend), 'pending', JSON.stringify(fresh.map(i => i.key))]);   // one write: a crash after it cannot create a second batch for the same items
       appendSeen_(fresh.map(i => i.key));
     }
-    deliverPending_();
+    // Publishing only queues mail. An owner must review and explicitly send it from the Sheet menu.
   } finally { lock.releaseLock(); }
 }
-function deliverPending_() {
+function deliverPending_(batchId) {
   const started=Date.now(),budget=240000;
   const al = sh_(TAB.alerts), rows = al.getDataRange().getValues(), subs = sh_(TAB.subs), led = sh_(TAB.deliveries);
   const done = new Set(led.getLastRow() < 2 ? [] : led.getRange(2, 1, led.getLastRow() - 1, 2).getValues().map(r => r[0] + '|' + String(r[1]).toLowerCase()));
   for (let i = 1; i < rows.length; i++) {
+    if (String(rows[i][0]) !== String(batchId)) continue;
     if (rows[i][3] === 'sent') continue;
     const batch = String(rows[i][0]), created = new Date(rows[i][1]), items = JSON.parse(rows[i][2]), data = subs.getDataRange().getValues();
     let incomplete = false;
@@ -260,14 +272,42 @@ function deliverPending_() {
       const email = String(data[r][0]).toLowerCase(), key = batch + '|' + email;
       if (data[r][1] !== 'confirmed' || done.has(key)) continue;                  // one ledger row per (batch, subscriber)
       if (!data[r][4] || new Date(data[r][4]) > created) continue;                // joined after this batch was created: it is not news to them
-      if (MailApp.getRemainingDailyQuota() < 1) { al.getRange(i + 1, 4).setValue('partial'); return; }   // continues on a later poll after the quota resets
+      if (MailApp.getRemainingDailyQuota() < 1) { al.getRange(i + 1, 4).setValue('partial'); return; }
       try {
         MailApp.sendEmail({ to: data[r][0], subject: subjectFor_(items), htmlBody: alertHtml_(items, String(data[r][2])), name: CFG.brand });
         led.appendRow([batch, email, new Date()]); done.add(key);
       } catch (err) { incomplete = true; console.error(data[r][0] + ': ' + err); }
     }
     al.getRange(i + 1, 4).setValue(incomplete ? 'partial' : 'sent');
+    return;
   }
+}
+
+function previewPendingAlert() {
+  ownerOnly_();
+  const ui = SpreadsheetApp.getUi(), batch = pendingAlertRows_();
+  if (!batch) { ui.alert('There are no pending subscriber emails.'); return; }
+  const count = eligibleAlertRecipients_(batch).length, subject = subjectFor_(batch.items);
+  ui.alert('Next subscriber email', 'Subject: ' + subject + '\nEligible confirmed subscribers: ' + count + '\nCurrent status: ' + batch.status + '\nDaily mail quota left: ' + MailApp.getRemainingDailyQuota() + '\n\nThe preview opens next. Unsubscribe links in preview are placeholders.', ui.ButtonSet.OK);
+  const html = HtmlService.createHtmlOutput('<!doctype html><html><head><base target="_top"><style>body{margin:0;padding:20px;background:#eee;font:14px Arial,sans-serif}.meta{max-width:570px;margin:0 auto 16px;padding:14px;background:#fff;border:1px solid #ccc}iframe{display:block;width:100%;height:78vh;border:0;background:white}</style></head><body><div class="meta"><b>' + esc_(subject) + '</b><br>Eligible recipients: ' + count + '<br>Batch: ' + esc_(batch.id) + '<br>Preview links are placeholders; no email was sent.</div><iframe sandbox="allow-same-origin" srcdoc="' + esc_(alertHtml_(batch.items, 'preview-token')) + '"></iframe></body></html>').setWidth(720).setHeight(780);
+  ui.showModalDialog(html, 'Subscriber email preview');
+}
+function sendPendingAlert() {
+  ownerOnly_();
+  const ui = SpreadsheetApp.getUi(), batch = pendingAlertRows_();
+  if (!batch) { ui.alert('There are no pending subscriber emails.'); return; }
+  const count = eligibleAlertRecipients_(batch).length, quota = MailApp.getRemainingDailyQuota();
+  if (!count) { ui.alert('No eligible confirmed subscribers for this email.'); return; }
+  if (ui.alert('Send subscriber email?', 'Subject: ' + subjectFor_(batch.items) + '\nRecipients: ' + count + '\nDaily mail quota left: ' + quota + '\n\nThis sends to eligible confirmed subscribers for this batch. Continue?', ui.ButtonSet.YES_NO) !== ui.Button.YES) return;
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(10000)) { ui.alert('Another mail task is running. Wait a moment and try again.'); return; }
+  try {
+    const current = pendingAlertRows_();
+    if (!current || current.id !== batch.id) { ui.alert('The pending email changed. Preview it again before sending.'); return; }
+    deliverPending_(current.id);
+    const latest = current.sheet.getRange(current.row, 4).getValue();
+    ui.alert('Subscriber email status: ' + latest + '\nBatch: ' + current.id + '\n' + (latest === 'partial' ? 'Some recipients remain. Review quota or errors, then use Send pending email again.' : 'Sending completed.'));
+  } finally { lock.releaseLock(); }
 }
 
 /* ---------- certificates (reads the Certificates tab; attaches the Drive file) ---------- */
@@ -337,6 +377,15 @@ function sendTestMails() {
   MailApp.sendEmail({ to: me, subject: '[TEST] ' + subjectFor_(sample), htmlBody: alertHtml_(sample, '00000000-0000-0000-0000-000000000000'), name: CFG.brand });
   console.log('3 test mails sent to ' + me);
 }
+function sendPendingAlertTest() {
+  ownerOnly_();
+  const batch = pendingAlertRows_();
+  if (!batch) { SpreadsheetApp.getUi().alert('There are no pending subscriber emails to test.'); return; }
+  const me = Session.getEffectiveUser().getEmail();
+  if (!me) { SpreadsheetApp.getUi().alert('Could not determine the account that owns this script.'); return; }
+  MailApp.sendEmail({ to: me, subject: '[TEST] ' + subjectFor_(batch.items), htmlBody: alertHtml_(batch.items, 'test-token'), name: CFG.brand });
+  SpreadsheetApp.getUi().alert('A test of the pending subscriber email was sent only to ' + me + '.');
+}
 function prepareImportedSubscribers() {   // migration: paste e-mails (only people still subscribed) into column A of Subscribers, then run this
   ownerOnly_();
   const ui = SpreadsheetApp.getUi(), s = sh_(TAB.subs), v = s.getDataRange().getValues(), seen = new Set(); let added = 0, dup = 0, bad = 0;
@@ -353,5 +402,6 @@ function prepareImportedSubscribers() {   // migration: paste e-mails (only peop
 function onOpen() {
   SpreadsheetApp.getUi().createMenu('Blog Mailer')
     .addItem('Preview certificates', 'previewCertificates').addItem('Send certificates', 'sendCertificates')
+    .addSeparator().addItem('Preview next subscriber email', 'previewPendingAlert').addItem('Send test of next email to me', 'sendPendingAlertTest').addItem('Send pending email to subscribers', 'sendPendingAlert')
     .addSeparator().addItem('Prepare imported subscribers', 'prepareImportedSubscribers').addItem('Send test mails to me', 'sendTestMails').addItem('Install / repair', 'installMailer').addToUi();
 }

@@ -1,11 +1,11 @@
 # DK Blog Mailer (private, no third-party service)
 
 Apps Script bound to a Google Sheet. Mail is sent from the Gmail account that owns the script.
-**Keep Brevo running while you test.** The live `/subscribe` page is not touched; test at `/subscribe-test`.
+Subscriber alerts are held for review in the bound Google Sheet. This project sends through the Gmail account that owns the Apps Script; it does not use Brevo.
 
 ## What it does
 - **Subscribe form** -> confirmation mail -> a confirm page with a button (link scanners cannot confirm anyone) -> welcome mail. Confirmation links expire after 7 days. Every alert has an unsubscribe link (also a button page).
-- **New post, new collection, post added to a collection, new/active quiz:** detected from public Firestore reads every 10 minutes and mailed to confirmed subscribers. A new post inside a collection is announced once.
+- **New post, new collection, post added to a collection, new/active quiz:** detected from public Firestore reads every 10 minutes and added to the `Alerts` queue. The trigger never sends subscriber alerts. An owner previews the next email, can send a test to themselves, and must explicitly confirm before sending to subscribers. A new post inside a collection is announced once.
 - People who confirm after an alert batch was created do not receive that older batch.
 - **Certificates:** you prepare the `Certificates` tab (Name, Email, Certificate Link, Quiz), then Blog Mailer -> Send certificates. Each file is fetched from Drive and attached. Preparing the sheet stays manual.
 
@@ -17,17 +17,17 @@ Consumer Gmail allows **100 recipients/day** through Apps Script, shared by ever
 - Alerts that do not fit resume on a later poll. Certificates stop at the quota; run again the next day.
 - Confirmation mails are capped at 30/day (`confirmDailyCap`).
 
-## Local preparation status
+## Delivery safety
 
-Prepared for testing only; Brevo remains active. Owner protection cannot be disabled. The manifest explicitly requests email identity for owner checks. Alert delivery stops after approximately four minutes so a later trigger can resume. Certificate SENDING claims are flushed before sending. The test form validates Google reply origins and a random per-request nonce; its endpoint must be configured before use.
+Pending alert previews show the subject, remaining eligible confirmed subscriber count, quota, and rendered message. A test email goes only to the script owner's account. The subscriber send action displays the subject and exact remaining recipient count and requires a Yes confirmation. Only one batch is sent per action. If quota or an error interrupts delivery, the batch is marked partial; the delivery ledger lets an owner resume without resending recipients already recorded as sent. Review failed/partial batches before retrying. Owner protection cannot be disabled. The manifest requests email identity for owner checks. Certificate SENDING claims are flushed before sending. The test form validates Google reply origins and a random per-request nonce; its endpoint must be configured before use.
 
 ## Who can call what
-Visitors can reach only: the subscribe form (POST), the confirm and unsubscribe pages, and their two button actions (`confirmByToken`, `unsubscribeByToken`). Every owner-only function (`installMailer`, `pollAlerts`, `sendTestMails`, certificate and import functions) refuses anyone but you, the Sheet menu/editor, or the script's own time trigger (`CFG.ownerGuard`). If it ever wrongly says "Not allowed." when YOU run it from the editor, tell me the exact situation; as a temporary valve you can set `ownerGuard: false`. Do not share the Sheet or the Apps Script project with anyone: a menu run by another person would send mail from THEIR Gmail.
+Visitors can reach only: the subscribe form (POST), the confirm and unsubscribe pages, and their two button actions (`confirmByToken`, `unsubscribeByToken`). Every owner-only function (including queue review and send actions) refuses anyone but you, the Sheet menu/editor, or the script's own time trigger. Do not share the Sheet or the Apps Script project with anyone: a menu run by another person would send mail from THEIR Gmail.
 
 E-mail addresses are sent in a POST body, never in a URL. The old GET subscribe path is gone.
 
 ## Duplicate protection: what is and is not guaranteed
-- **Alerts:** a batch row (written in one step with all the keys it announces) is what marks content as announced, so a crash cannot produce a second batch for the same publication. Each (batch, subscriber) pair is recorded right after sending, so retries skip people who already got it. If Google stops the script in the instant between sending and recording, that one person can get the mail twice. This is rare, not impossible.
+- **Alerts:** a batch row (written in one step with all the keys it announces) is what marks content as queued, so a crash cannot create a second batch for the same publication. Each (batch, subscriber) pair is recorded right after sending, so an owner retry skips people already recorded as sent. If Google stops the script between sending and recording, that recipient could receive a duplicate if the owner retries.
 - **Certificates:** a row is marked `SENDING` before its mail goes out. A crash leaves a visible `SENDING` row that is never retried automatically; check the Gmail Sent folder, then clear the Status cell to retry. Two runs at once are blocked by a lock.
 
 ## Setup (once)
@@ -37,14 +37,13 @@ E-mail addresses are sent in a POST body, never in a URL. The old GET subscribe 
 4. Deploy -> New deployment -> Web app -> Execute as **Me**, Access **Anyone**. Copy the `/exec` URL.
 5. Paste it into `CFG.webAppUrl` in `Code.gs`, then Deploy -> Manage deployments -> edit -> New version. (Every later code change needs a new version too.)
 6. Paste the same URL into `ENDPOINT` in `subscribe-test/index.html`, commit, deploy the site.
-7. Run `sendTestMails`; check the three templates.
-8. **Browser test with real addresses (could not be done here):** at `/subscribe-test` subscribe with your own and your friend's address; check the page's message, the confirmation mail, the confirm button page, the welcome mail, then publish a test post and wait for the alert; then try the unsubscribe link. Also open the page in a second browser theme.
-9. Only when all of that works: copy `subscribe-test/index.html` over `subscribe/index.html` and delete the test folder.
+7. Run `sendTestMails` only if you want the three general template tests sent to the script owner.
+8. For a new subscriber alert, open the Sheet menu `Blog Mailer` -> `Preview next subscriber email`; optionally use `Send test of next email to me`; then choose `Send pending email to subscribers` and confirm the subject and recipient count. The scheduled trigger only queues newly detected publications.
 
 ## Migrating existing Brevo subscribers (deliberate, not automatic)
 1. In Brevo, export only contacts that are **currently subscribed**. Never import unsubscribed, blocklisted or bounced contacts; their choices must be kept.
 2. Paste those e-mails into column A of `Subscribers`, then run Blog Mailer -> Prepare imported subscribers. They become confirmed, with their own unsubscribe tokens.
-3. Decide whether to send them a one-line notice that the mailing has moved. Switch off Brevo's notification script only after step 8 above passes.
+3. Decide whether to send them a one-line notice that the mailing has moved. Avoid running two notification systems for the same publications.
 
 ## Certificates after each quiz
 Fill rows (leave Status empty). Menu: Blog Mailer -> Preview certificates -> Send certificates. Status shows `sent <time>` or `FAILED: <reason>`; FAILED rows are retried on the next run. The sending account must be able to open each file.
