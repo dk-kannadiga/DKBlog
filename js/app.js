@@ -274,8 +274,20 @@ function markdownTablesInHtml(html){
   }
   const template=document.createElement('template');
   template.innerHTML=clean;
+  collapseRepeatedBlankBlocks(template.content);
   convertMarkdownTablesInEditor(template.content);
   return safePostHtml(template.innerHTML)
+}
+function collapseRepeatedBlankBlocks(root){
+  for(const parent of [root,...Array.from(root.querySelectorAll('div,blockquote'))]){
+    let previousWasBlank=false;
+    for(const node of Array.from(parent.childNodes)){
+      if(node.nodeType===Node.TEXT_NODE&&!(node.textContent||'').trim())continue;
+      const blank=node.nodeType===Node.ELEMENT_NODE&&['DIV','P'].includes(node.tagName)&&!(node.textContent||'').trim()&&Array.from(node.children).every(child=>child.tagName==='BR');
+      if(blank&&previousWasBlank){node.remove();continue}
+      previousWasBlank=blank;
+    }
+  }
 }
 function markdownTableCells(line){
   let source=String(line||'').trim();if(!source.includes('|'))return null;
@@ -1319,6 +1331,7 @@ function convertMarkdownTablesInEditor(editor){
 function richEditorHtml(){
   const editor=richEditor();if(!editor)return'';
   normaliseRichFontSize();
+  collapseRepeatedBlankBlocks(editor);
   convertMarkdownTablesInEditor(editor);
   return safePostHtml(editor.innerHTML).trim();
 }
