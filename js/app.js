@@ -1153,9 +1153,9 @@ function requestAdminMailer(action,extra={}){
       const nonce=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
       const frame=document.createElement('iframe'),form=document.createElement('form');frame.name='dkmail'+nonce;frame.style.display='none';frame.setAttribute('aria-hidden','true');
       form.method='POST';form.action=window.DK_MAILER_ENDPOINT;form.target=frame.name;form.style.display='none';
-      [['action',action],['token',token],['n',nonce],...Object.entries(extra)].forEach(([k,v])=>{const input=document.createElement('input');input.type='hidden';input.name=k;input.value=String(v);form.appendChild(input)});
+      [['action','adminMailer:'+action],['token',token],['n',nonce],...Object.entries(extra)].forEach(([k,v])=>{const input=document.createElement('input');input.type='hidden';input.name=k;input.value=String(v);form.appendChild(input)});
       const finish=result=>{clearTimeout(timer);removeEventListener('message',onMessage);frame.remove();form.remove();resolve(result)};
-      const onMessage=ev=>{if(!/^https:\/\/(?:script\.google\.com|(?:[a-z0-9-]+\.)?googleusercontent\.com)$/.test(ev.origin)||ev.source!==frame.contentWindow)return;const d=ev.data;if(d&&d.dkMailer===2&&d.nonce===nonce&&d.res&&typeof d.res.ok==='boolean')finish(d.res)};
+      const onMessage=ev=>{if(!/^https:\/\/(?:script\.google\.com|(?:[a-z0-9-]+\.)?googleusercontent\.com)$/.test(ev.origin))return;const d=ev.data;if(d&&d.dkMailer===2&&d.nonce===nonce&&d.res&&typeof d.res.ok==='boolean')finish(d.res)};
       addEventListener('message',onMessage);const timer=setTimeout(()=>finish({ok:false,error:'The mail service did not respond. Please retry.'}),30000);
       document.body.append(frame,form);form.submit();
     }catch(error){resolve({ok:false,error:error.message||'Could not connect to subscriber email.'})}
