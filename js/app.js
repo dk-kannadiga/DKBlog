@@ -276,6 +276,7 @@ function markdownTablesInHtml(html){
   template.innerHTML=clean;
   collapseRepeatedBlankBlocks(template.content);
   convertMarkdownTablesInEditor(template.content);
+  collapseRepeatedBlankBlocks(template.content);
   return safePostHtml(template.innerHTML)
 }
 function collapseRepeatedBlankBlocks(root){
@@ -1328,6 +1329,7 @@ function richEditorHtml(){
   normaliseRichFontSize();
   collapseRepeatedBlankBlocks(editor);
   convertMarkdownTablesInEditor(editor);
+  collapseRepeatedBlankBlocks(editor);
   return safePostHtml(editor.innerHTML).trim();
 }
 function richEditorText(){
