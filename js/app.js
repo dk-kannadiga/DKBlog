@@ -279,14 +279,9 @@ function markdownTablesInHtml(html){
   return safePostHtml(template.innerHTML)
 }
 function collapseRepeatedBlankBlocks(root){
-  for(const parent of [root,...Array.from(root.querySelectorAll('div,blockquote'))]){
-    let previousWasBlank=false;
-    for(const node of Array.from(parent.childNodes)){
-      if(node.nodeType===Node.TEXT_NODE&&!(node.textContent||'').trim())continue;
-      const blank=node.nodeType===Node.ELEMENT_NODE&&['DIV','P'].includes(node.tagName)&&!(node.textContent||'').trim()&&Array.from(node.children).every(child=>child.tagName==='BR');
-      if(blank&&previousWasBlank){node.remove();continue}
-      previousWasBlank=blank;
-    }
+  const isBlank=node=>node&&['DIV','P'].includes(node.tagName)&&!(node.textContent||'').trim()&&Array.from(node.children).every(child=>child.tagName==='BR');
+  for(const node of Array.from(root.querySelectorAll('div,p'))){
+    if(isBlank(node)&&isBlank(node.previousElementSibling))node.remove();
   }
 }
 function markdownTableCells(line){
