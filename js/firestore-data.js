@@ -200,6 +200,36 @@ window.deleteFirestorePost = async function (post) {
   await deleteDoc(doc(db, "posts", post.firestoreId || String(post.id)));
 };
 
+window.createFirestoreArticleBackup = async function (post, articleType = "published") {
+  await requireUser();
+  if (!owner) throw new Error("Owner authentication required.");
+  const { firestoreId, updatedAt, ...article } = post;
+  await addDoc(collection(db, "articleBackups"), {
+    articleId: String(post.id), articleType, title: String(post.title || "Untitled"), article,
+    createdAt: serverTimestamp(),
+  });
+};
+window.getFirestoreArticleBackups = async function (articleId) {
+  await requireUser();
+  if (!owner) throw new Error("Owner authentication required.");
+  const backupsQuery = articleId == null
+    ? query(collection(db, "articleBackups"), orderBy("createdAt", "desc"), limit(200))
+    : query(collection(db, "articleBackups"), where("articleId", "==", String(articleId)));
+  const snapshot = await getDocs(backupsQuery);
+  return snapshot.docs.map(item => ({ backupId: item.id, ...item.data() }))
+    .sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0));
+};
+window.restoreFirestoreArticleBackup = async function (backup) {
+  await requireUser();
+  if (!owner) throw new Error("Owner authentication required.");
+  const article = backup?.article;
+  if (!article || String(article.id) !== String(backup.articleId)) throw new Error("This backup is invalid.");
+  const collectionName = backup.articleType === "sandbox" ? "sandboxPosts" : "posts";
+  const { firestoreId, updatedAt, ...data } = article;
+  await setDoc(doc(db, collectionName, firestoreId || String(data.id)), { ...data, updatedAt: serverTimestamp() }, { merge: true });
+  return { ...data, firestoreId: firestoreId || String(data.id) };
+};
+
 window.getFirestoreSandboxPosts = async function () {
   await requireUser();
   if (!owner) throw new Error("Owner authentication required.");

@@ -1185,9 +1185,11 @@ function renderAdPosts(){
     <div class="apost-info"><div class="apost-title">${esc(p.title)}</div>
     <div class="apost-meta">${esc(p.cat)}${p.subcat?' · '+esc(p.subcat):''}${findCollection(p.collectionId)?' · '+esc(findCollection(p.collectionId).title):''} · ${esc(p.lang)} · ${p.date}</div></div>
     <div class="apost-acts" id="da${p.id}">
+      <button class="editbtn" onclick="toggleArticleBackups(${p.id},'published')">Backups</button>
       <button class="editbtn" onclick="startEdit(${p.id})">Edit</button>
       <button class="delbtn" onclick="askDel(${p.id})">Delete</button>
     </div>
+    <div class="article-backups" id="backups-published-${p.id}" hidden></div>
   </div>`).join(''):'<div class="empty">No published articles yet.</div>';
   renderAdSandboxPosts()
 }
@@ -1196,7 +1198,8 @@ function renderAdSandboxPosts(){
   el.innerHTML=SANDBOX_POSTS.length?[...SANDBOX_POSTS].reverse().map(p=>`<div class="apost sandbox-article">
     <div class="apost-info"><div class="apost-title">${esc(p.title)}</div><div class="apost-meta">${esc(p.cat||'Uncategorized')} · ${esc(p.lang||'')} · ${esc(p.date||'')}</div>
     <details class="sandbox-preview"><summary>Preview article</summary><div class="pbody richbody">${postContent(p)}</div></details></div>
-    <div class="apost-acts" id="sda${p.id}"><button class="editbtn" onclick="startEditSandbox(${p.id})">Edit</button><button class="delbtn" onclick="askDelSandbox(${p.id})">Delete</button></div>
+    <div class="apost-acts" id="sda${p.id}"><button class="editbtn" onclick="toggleArticleBackups(${p.id},'sandbox')">Backups</button><button class="editbtn" onclick="startEditSandbox(${p.id})">Edit</button><button class="delbtn" onclick="askDelSandbox(${p.id})">Delete</button></div>
+    <div class="article-backups" id="backups-sandbox-${p.id}" hidden></div>
   </div>`).join(''):'<div class="empty">No sandbox articles yet. Create one to try the editor safely.</div>'
 }
 function askDel(id){
@@ -1207,11 +1210,28 @@ function askDel(id){
 }
 async function delPost(id){
   const post=POSTS.find(x=>x.id===id);if(!post)return;
-  try{await window.deleteFirestorePost(post);POSTS=POSTS.filter(x=>x.id!==id);renderAdPosts()}
+  try{await window.createFirestoreArticleBackup(post,'published');await window.deleteFirestorePost(post);POSTS=POSTS.filter(x=>x.id!==id);renderAdPosts()}
   catch(e){console.error('Post deletion failed:',e);alert('The post could not be deleted. Please try again.')}
 }
 function askDelSandbox(id){const el=document.getElementById('sda'+id);if(!el)return;el.innerHTML=`<span style="font-size:.78rem;color:var(--il)">Delete test article?</span><button class="delbtn hot" onclick="delSandboxPost(${id})">Yes</button><button class="cancelbtn" style="padding:5px 10px;font-size:.8rem" onclick="renderAdSandboxPosts()">No</button>`}
-async function delSandboxPost(id){const post=SANDBOX_POSTS.find(x=>x.id===id);if(!post)return;try{await window.deleteFirestoreSandboxPost(post);SANDBOX_POSTS=SANDBOX_POSTS.filter(x=>x.id!==id);renderAdSandboxPosts()}catch(e){console.error('Sandbox article deletion failed:',e);alert('The sandbox article could not be deleted. Please try again.')}}
+async function delSandboxPost(id){const post=SANDBOX_POSTS.find(x=>x.id===id);if(!post)return;try{await window.createFirestoreArticleBackup(post,'sandbox');await window.deleteFirestoreSandboxPost(post);SANDBOX_POSTS=SANDBOX_POSTS.filter(x=>x.id!==id);renderAdSandboxPosts()}catch(e){console.error('Sandbox article deletion failed:',e);alert('The sandbox article could not be deleted. Please try again.')}}
+async function toggleArticleBackups(id,type){
+  const panel=document.getElementById(`backups-${type}-${id}`);if(!panel)return;
+  if(!panel.hidden){panel.hidden=true;return}panel.hidden=false;panel.innerHTML='<p>Loading backups…</p>';
+  try{const backups=(await window.getFirestoreArticleBackups(id)).filter(item=>(item.articleType||'published')===type);window.articleBackupCache=window.articleBackupCache||{};backups.forEach(item=>window.articleBackupCache[item.backupId]=item);panel.innerHTML=backups.length?`<strong>Saved versions (${backups.length})</strong>${backups.map(item=>`<div class="article-backups__row"><span>${esc(item.createdAt?.toDate?item.createdAt.toDate().toLocaleString():'Date unavailable')} · ${esc(item.title||'Untitled')}</span><button class="editbtn" onclick="restoreArticleBackup('${esc(item.backupId)}')">Restore</button></div>`).join('')}`:'<p>No saved versions yet. Backups are made before edits and deletions.</p>'}
+  catch(error){console.error('Article backup load failed:',error);panel.innerHTML='<p>Backups could not be loaded. Please try again.</p>'}
+}
+async function toggleAllArticleBackups(){
+  const panel=document.getElementById('all-article-backups');if(!panel)return;if(!panel.hidden){panel.hidden=true;return}panel.hidden=false;panel.innerHTML='<p>Loading backups…</p>';
+  try{const backups=await window.getFirestoreArticleBackups();window.articleBackupCache=window.articleBackupCache||{};backups.forEach(item=>window.articleBackupCache[item.backupId]=item);panel.innerHTML=backups.length?`<strong>Saved versions (up to 200)</strong>${backups.map(item=>`<div class="article-backups__row"><span>${esc(item.createdAt?.toDate?item.createdAt.toDate().toLocaleString():'Date unavailable')} · ${item.articleType==='sandbox'?'Sandbox':'Published'} · ${esc(item.title||'Untitled')}</span><button class="editbtn" onclick="restoreArticleBackup('${esc(item.backupId)}')">Restore</button></div>`).join('')}`:'<p>No backups yet. Backups are made before editing or deleting an article.</p>'}
+  catch(error){console.error('Article backup load failed:',error);panel.innerHTML='<p>Backups could not be loaded. Please try again.</p>'}
+}
+async function restoreArticleBackup(backupId){
+  const backup=window.articleBackupCache?.[backupId];if(!backup)return;
+  if(!confirm(`Restore “${backup.title||'Untitled'}” from this saved version? The current version will also be backed up.`))return;
+  try{const source=backup.articleType==='sandbox'?SANDBOX_POSTS:POSTS,current=source.find(item=>String(item.id)===String(backup.articleId));if(current)await window.createFirestoreArticleBackup(current,backup.articleType||'published');const restored=await window.restoreFirestoreArticleBackup(backup);const target=backup.articleType==='sandbox'?SANDBOX_POSTS:POSTS,index=target.findIndex(item=>String(item.id)===String(restored.id));if(index>=0)target[index]=restored;else target.unshift(restored);renderAdPosts();renderHome();alert('Saved version restored.')}
+  catch(error){console.error('Article restore failed:',error);alert('That version could not be restored. Please try again.')}
+}
 function subsHtml(catKey,selSub){
   if(!catKey||!CATS[catKey])return'<option value="">— choose a main category first —</option>';
   return'<option value="">— Select sub-category —</option>'+CATS[catKey].subs.map(s=>`<option value="${esc(s)}"${s===selSub?' selected':''}>${esc(s)}</option>`).join('')
@@ -1501,6 +1521,7 @@ async function savePost(){
   const post={...(previous||{}),id:editId||Date.now(),title,lang:langV,lc:LC[langV]||'kn',cat:CATS[catKey].label,cc:catKey,subcat:subcat||'',collectionId:sandboxMode?'':collectionId,collectionOrder:sandboxMode?null:(collectionId&&Number.isInteger(collectionOrder)&&collectionOrder>0?collectionOrder:null),date:date||todayStr(),exc:exc||autoExc(body),body,html};
   const savingSandbox=sandboxMode;
   try{
+    if(previous)await window.createFirestoreArticleBackup(previous,savingSandbox?'sandbox':'published');
     if(savingSandbox){await window.saveFirestoreSandboxPost(post);if(editId){const i=SANDBOX_POSTS.findIndex(x=>x.id===editId);if(i>=0)SANDBOX_POSTS[i]=post}else SANDBOX_POSTS.unshift(post)}
     else{await svP(post);if(editId){const i=POSTS.findIndex(x=>x.id===editId);if(i>=0)POSTS[i]=post}else POSTS.unshift(post)}
     clearArticleDraft();cancelForm(false);renderAdPosts();if(!savingSandbox)renderHome();

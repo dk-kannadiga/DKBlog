@@ -19,8 +19,8 @@
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="ಡೀಕೆಯ ಬರಹಗಳು">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="ಡೀಕೆಯ ಬರಹಗಳು · ಬರಹಗಳ ಜಗತ್ತು">
-  <meta name="twitter:description" content="ಮಾತು, ಚಿಂತನೆ ಮತ್ತು ಕನ್ನಡ.">
+  <meta name="twitter:title" content="ಕನ್ನಡ ರತ್ನಕೋಶ">
+  <meta name="twitter:description" content="ಕನ್ನಡ ಸಾಹಿತ್ಯ ಪರಿಷತ್‌">
   <meta name="twitter:image" content="https://dkblog-6c5e5.web.app/assets/dk-social-preview.png?v=20260909">
   <link rel="icon" type="image/svg+xml" href="/assets/dk-favicon.svg">
   <link rel="manifest" href="/app.webmanifest">
@@ -28,8 +28,9 @@
   <link rel="alternate" type="application/rss+xml" title="ಡೀಕೆಯ ಬರಹಗಳ ಆರ್‌ಎಸ್‌ಎಸ್ ಸುದ್ದಿ ಹರಿವು" href="/rss.xml">
   <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-8227844604374941" crossorigin="anonymous"></script>
   <link href="https://fonts.googleapis.com/css2?family=Anek+Kannada:wght@400;500;700&family=Noto+Sans+Kannada:wght@400;500;700&family=Lora:ital,wght@0,400;0,600;1,400&family=Playfair+Display:wght@700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/main.css?v=20260928-4">
-  <link rel="stylesheet" href="/css/themes.css">
+  <link rel="stylesheet" href="/css/main.css?v=20261210-markdown-tables-3">
+  <link rel="stylesheet" href="/css/themes.css?v=menu-contrast-2">
+  <link rel="stylesheet" href="/css/reading.css?v=coffee-nav-position-2">
   <title>ಕನ್ನಡ ರತ್ನಕೋಶ</title>
   <script type="application/ld+json">
     {
@@ -44,19 +45,24 @@
 <link rel="canonical" href="https://dkblog-6c5e5.web.app/library/book/SG00002"></head>
 <body>
 <header>
-  <div class="hi">
-    <div class="bt" onclick="go('home')">ಡೀಕೆಯ ಬರಹಗಳು <span>ಬರಹಗಳ ಜಗತ್ತು</span></div>
-    <nav>
-      <label class="theme-picker">🎨 <span class="theme-picker-label">ತಾಣದ ವಿನ್ಯಾಸ</span><select id="visitor-theme" aria-label="ತಾಣದ ಬಣ್ಣ ಮತ್ತು ಅಕ್ಷರ ವಿನ್ಯಾಸವನ್ನು ಆರಿಸಿ"></select></label>
-      <span class="admin-door admin-door--decorative" aria-hidden="true">⚙</span>
-      <a href="#" id="nh" onclick="go('home');return false">ಮುಖಪುಟ</a>
-      <a href="#" id="ni" onclick="go('index');return false">ಬರಹಗಳ ಪಟ್ಟಿ</a>
-      <a href="#" id="nc" onclick="go('collections');return false">ಸಂಕಲನಗಳು</a>
-      <a href="#" id="nl" onclick="go('library');return false">📚 ಸ್ವಾನಂದ ಗ್ರಂಥನಿಧಿ</a>
-      <a href="#" id="na" onclick="go('about');return false">ನನ್ನ ಬಗ್ಗೆ</a>
-      <a href="#" id="nq" class="quiz-link" onclick="go('quiz');return false">🏆 ಕ್ವಿಜ಼್</a>
-      <a class="subscribe-link" href="/subscribe" target="_blank" rel="noopener noreferrer">✉ ಚಂದಾದಾರರಾಗಿ</a>
-      <a href="#" class="admin-door" onclick="go('adminlogin');return false" aria-label="Admin" title="Admin">⚙</a>
+  <div class="hi site-header">
+    <a class="bt site-brand" href="/" onclick="go('home');return false">ಡೀಕೆಯ ಬರಹಗಳು <span>ಬರಹಗಳ ಜಗತ್ತು</span></a>
+    <nav class="site-nav" aria-label="ಮುಖ್ಯ ಸಂಚರಣೆ">
+      <a href="/" id="nh" onclick="go('home');return false">ಮುಖಪುಟ</a>
+      <a href="/index" id="ni" onclick="go('index');return false">ಬರಹಗಳ ಪಟ್ಟಿ</a>
+      <a href="/collections" id="nc" onclick="go('collections');return false">ಸಂಕಲನಗಳು</a>
+      <details id="site-menu" class="site-menu">
+        <summary>☰ ಮೆನು</summary>
+        <div class="site-menu-panel">
+          <a href="/library" id="nl" onclick="go('library');return false">ಸ್ವಾನಂದ ಗ್ರಂಥನಿಧಿ</a>
+          <a href="/quiz" id="nq" onclick="go('quiz');return false">ಕ್ವಿಜ಼್</a>
+          <a href="/about" id="na" onclick="go('about');return false">ನನ್ನ ಬಗ್ಗೆ</a>
+          <a class="subscribe-link" href="/subscribe" target="_blank" rel="noopener noreferrer">ಚಂದಾದಾರರಾಗಿ</a>
+          <label class="theme-picker" for="visitor-theme"><span class="theme-picker-label">ತಾಣದ ವಿನ್ಯಾಸ</span><select id="visitor-theme" aria-label="ತಾಣದ ಬಣ್ಣ ಮತ್ತು ಅಕ್ಷರ ವಿನ್ಯಾಸವನ್ನು ಆರಿಸಿ"></select></label>
+          <a href="/admin" class="site-menu-admin" onclick="go('adminlogin');return false">ನಿರ್ವಾಹಕ</a>
+        </div>
+      </details>
+      <a class="coffee-nav" href="/about#coffee-support" id="ncoffee" onclick="go('about');setTimeout(()=>document.getElementById('coffee-support')?.scrollIntoView({behavior:'smooth',block:'start'}),0);return false">ಕಾಫಿ ☕</a>
     </nav>
   </div>
 </header>
@@ -155,7 +161,12 @@
   <div class="aw">
     <div class="av">✍️</div>
     <p class="abio" style="font-size:1.08rem;color:var(--ac);font-weight:600">ಕನ್ನಡ, ಗಣಿತ, ವಿಜ್ಞಾನ ಅಂದ್ರೆ ಪ್ರಾಣ.</p>
-    <div class="div">✦ ✦ ✦</div>
+    <div class="author-projects">
+      <section><h2>ಬರಹ ಮತ್ತು ಕನ್ನಡ</h2><p>ಕವನ, ಕಥೆ, ಲೇಖನಗಳ ಮೂಲಕ ನನ್ನ ಆಲೋಚನೆಗಳನ್ನು ಹಂಚಿಕೊಳ್ಳುತ್ತೇನೆ. ಹಳಗನ್ನಡದ ಶಾಸನಗಳು, ಓಲೆಗರಿಗಳು, ನುಡಿ ಮತ್ತು ಲಿಪಿಗಳ ಅಧ್ಯಯನ ನನ್ನ ಆಸಕ್ತಿಯ ಕ್ಷೇತ್ರಗಳು. ಕೆಲವು ಕವನಗಳು ಪತ್ರಿಕೆಗಳಲ್ಲಿ ಪ್ರಕಟವಾಗಿವೆ. ೧,೫೦೦ಕ್ಕೂ ಹೆಚ್ಚು ಪರಭಾಷಿಕರಿಗೆ ಕನ್ನಡ ಕಲಿಸಿದ್ದೇನೆ.</p><a href="/collections">ಬರಹಗಳ ಸಂಕಲನಗಳು →</a></section>
+      <section><h2>ಗಣಿತ ಮತ್ತು ವಿಜ್ಞಾನದ ಪ್ರಯೋಗಗಳು</h2><p>ಒಂದೇ ಪುಟದಲ್ಲಿ ೧೦,೦೦೦ ವರ್ಷಗಳನ್ನು ಒಳಗೊಂಡ ಕ್ಯಾಲೆಂಡರ್ ರೂಪಿಸಿದ್ದೇನೆ. ಗಣಿತದ ಆಟಗಳನ್ನು ರಚಿಸುವುದು, ಎಲೆಕ್ಟ್ರಾನಿಕ್ಸ್ ಪ್ರಯೋಗಗಳು, ನಕ್ಷತ್ರ ವೀಕ್ಷಣೆ ಮತ್ತು ರೂಬಿಕ್ಸ್ ಕ್ಯೂಬ್ ನನ್ನ ಕುತೂಹಲದ ಕೆಲವು ದಾರಿಗಳು.</p><a href="/calendar/">೧೦,೦೦೦ ವರ್ಷಗಳ ಕ್ಯಾಲೆಂಡರ್ ನೋಡಿ →</a></section>
+      <section><h2>ಕ್ವಿಜ್ ಮತ್ತು ಗ್ರಂಥನಿಧಿ</h2><p>ವಿವಿಧ ವಿಷಯಗಳ ಮೇಲೆ ಆನ್‌ಲೈನ್ ಕ್ವಿಜ್‌ಗಳನ್ನು ನಡೆಸುತ್ತೇನೆ. ಸ್ವಾನಂದ ಗ್ರಂಥನಿಧಿಯಲ್ಲಿ ನನ್ನ ಪುಸ್ತಕಗಳನ್ನು ಓದುಗರೊಂದಿಗೆ ಹಂಚಿಕೊಳ್ಳುತ್ತೇನೆ.</p><a href="/quiz">ಕ್ವಿಜ್‌ಗಳು →</a> · <a href="/library">ಸ್ವಾನಂದ ಗ್ರಂಥನಿಧಿ →</a></section>
+      <section><h2>ರಂಗಭೂಮಿ ಮತ್ತು ಕಿರುಚಿತ್ರ</h2><p>ರಂಗಭೂಮಿ ನಟನೆಯಲ್ಲಿ ಆಸಕ್ತಿ ಇದೆ. ಒಂದೆರಡು ಕಿರುಚಿತ್ರಗಳನ್ನು ನಿರ್ದೇಶಿಸಿದ ಅನುಭವವೂ ಇದೆ.</p></section>
+    </div>
     <div class="aint"><h4>ಜಾತಕ</h4>
       <dl class="biofacts">
         <div><dt>ಹೆಸರು</dt><dd>ದರ್ಶನ (ಅಭಿಮಾನಿಗಳು ಪ್ರೀತಿಯಿಂದ ಡೀಕೆ ಅಂತ ಕರೀತಾರೆ)</dd></div>
@@ -166,6 +177,13 @@
         <div><dt>ಮಣ್ಣು ಹೊತ್ತಿರೋದು</dt><dd>ಒಂದೇ ಪುಟದಲ್ಲಿ 10000 ವರ್ಷಗಳು ಬರುವಂತೆ ಕ್ಯಾಲೆಂಡರ್ ರಚನೆ, ಹೊಸ ಹೊಸ ಗಣಿತ ಆಟಗಳ ಅಭಿವೃದ್ಧಿ, ಒಂದೆರಡು ಕಿರುಚಿತ್ರಗಳನ್ನು ನಿರ್ದೇಶಿಸಿದ ಅನುಭವ, ಕೆಲವು ಕವನಗಳು ಪತ್ರಿಕೆಗಳಲ್ಲಿ ಪ್ರಕಟ, ವಿವಿಧ ವಿಷಯಗಳ ಮೇಲೆ ಆಗಾಗ್ಗೆ ಆನ್‌ಲೈನ್‌ ಕ್ವಿಜ಼್ ಏರ್ಪಡಿಸುತ್ತಿರುತ್ತೇನೆ. 1500+ ಪರಭಾಷಿಕರಿಗೆ ಕನ್ನಡ ಕಲಿಸಿದ್ದೇನೆ, ರಕ್ತದಾನಿ, ಇತ್ಯಾದಿ…</dd></div>
       </dl>
     </div>
+    <section id="coffee-support" class="coffee-support" aria-labelledby="coffee-support-title">
+      <h2 id="coffee-support-title">ಡೀಕೆಗೊಂದು ಕಾಫಿ ಕೊಡಿಸಿ ☕</h2>
+      <p>ನನ್ನ ಬರಹಗಳು ನಿಮಗೆ ಇಷ್ಟವಾದರೆ, ಒಂದು ಕಾಫಿಯ ಪ್ರೀತಿಯಿಂದ ಈ ಪ್ರಯಾಣಕ್ಕೆ ಬೆಂಬಲ ನೀಡಿ.</p>
+      <img src="/assets/coffee-upi-qr.jpg" alt="ಡೀಕೆಯ UPI ಪಾವತಿಗಾಗಿ QR ಕೋಡ್" loading="lazy">
+      <p><a class="coffee-upi-link" href="upi://pay?pa=bs.darshanbs@upi&amp;pn=Darshan%20B%20S">ಅಥವಾ ಇಲ್ಲಿ ಕ್ಲಿಕ್ ಮಾಡಿ</a></p>
+      <p class="coffee-upi-id">UPI: bs.darshanbs@upi · Darshan B S</p>
+    </section>
     <div class="div" style="margin-top:32px">✦</div>
     <div class="pnav"><button class="back" onclick="go('home')">← ಎಲ್ಲ ಬರಹಗಳು</button><button class="back" onclick="go('index')">☰ ಪಟ್ಟಿ</button></div>
   </div>
@@ -265,7 +283,7 @@
 <script src="/js/quiz-security.js?v=20261001-1"></script>
 <script src="/js/xlsx-export.js?v=20261024-1"></script>
 <script type="module" src="/js/firestore-loader.js?v=20261001-1"></script>
-<script src="/js/app.js?v=20261024-1"></script>
+<script src="/js/app.js?v=20261210-markdown-tables-3"></script>
 <script>
   if ("serviceWorker" in navigator) {
     window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js"));
