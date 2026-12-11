@@ -229,8 +229,9 @@ function postTags(p){
   return `<div class="tags"><span class="tcat">${esc(p.cat)}</span>${p.subcat?`<span class="tsub">${esc(p.subcat)}</span>`:''}${extraLabels.map(label=>`<span class="tlabel">${esc(label)}</span>`).join('')}${collection?`<span class="tcollection">${esc(collection.icon||'✦')} ${esc(collection.title)}</span>`:''}</div>`
 }
 function safeContentUrl(value){
+  if(typeof value!=='string'||!value.trim())return'';
   try{
-    const url=new URL(value,location.href);
+    const url=new URL(value.trim(),location.href);
     return ['https:','http:'].includes(url.protocol)?url.href:'';
   }catch(e){return ''}
 }
@@ -1257,7 +1258,7 @@ function normaliseRichAlignment(){
 function richCommand(command,value=null){
   if(!restoreRichSelection())return;
   document.execCommand(command,false,value);
-  normaliseRichFontSize();normaliseRichAlignment();captureRichSelection();updateRichEditorStats();
+  normaliseRichFontSize();normaliseRichAlignment();captureRichSelection();updateRichEditorStats();scheduleArticleDraftSave();
 }
 function richBlock(tag){
   if(!['p','h2','h3','h4'].includes(tag))return;
@@ -1268,7 +1269,7 @@ function richClearFormatting(){
   richCommand('removeFormat');
   const editor=richEditor();if(!editor)return;
   editor.querySelectorAll('span[class^="rt-"]').forEach(span=>span.replaceWith(...Array.from(span.childNodes)));
-  captureRichSelection();
+  captureRichSelection();scheduleArticleDraftSave();
 }
 function richInlineStyle(className){
   const allowed=['rt-color-red','rt-color-blue','rt-color-green','rt-color-brown','rt-color-gray','rt-highlight-yellow','rt-highlight-blue','rt-highlight-green'];
@@ -1276,6 +1277,7 @@ function richInlineStyle(className){
   const range=richSelection.cloneRange(),span=document.createElement('span');span.className=className;
   span.append(range.extractContents());range.insertNode(span);
   const selection=window.getSelection();selection.removeAllRanges();const next=document.createRange();next.selectNodeContents(span);selection.addRange(next);captureRichSelection();
+  scheduleArticleDraftSave();
 }
 function richLink(){
   const entered=window.prompt('Paste a link (https://...)');if(entered===null)return;
@@ -1376,6 +1378,52 @@ function setRichEditorContent(post){
   collapseRepeatedBlankBlocks(editor);updateRichEditorStats();
   richSelection=null;
 }
+let articleDraftTimer=null;
+let articleDraftBeforeUnloadAttached=false;
+function articleDraftKey(){return`dkblog:article-draft:v1:${sandboxMode?'sandbox':'post'}:${editId||'new'}`}
+function articleDraftStatus(message){const status=document.getElementById('article-draft-status');if(status)status.textContent=message}
+function articleDraftData(){
+  return{savedAt:Date.now(),title:document.getElementById('f-t')?.value||'',language:document.getElementById('f-l')?.value||'ಕನ್ನಡ',date:document.getElementById('f-d')?.value||'',category:document.getElementById('f-c')?.value||'',subcategory:document.getElementById('f-sc')?.value||'',collection:document.getElementById('f-col')?.value||'',collectionOrder:document.getElementById('f-co')?.value||'',excerpt:document.getElementById('f-e')?.value||'',html:richEditor()?.innerHTML||''}
+}
+function saveArticleDraft(){
+  if(!document.getElementById('f-b'))return;
+  try{localStorage.setItem(articleDraftKey(),JSON.stringify(articleDraftData()));articleDraftStatus(`Saved on this device at ${new Date().toLocaleTimeString()}`)}
+  catch(error){console.warn('Local article draft could not be saved:',error);articleDraftStatus('Local draft storage is unavailable')}
+}
+function scheduleArticleDraftSave(){
+  articleDraftStatus('Saving on this device…');clearTimeout(articleDraftTimer);articleDraftTimer=setTimeout(saveArticleDraft,600);
+}
+function initArticleDraftAutosave(){
+  const form=document.querySelector('#afw .aform');if(!form)return;
+  form.addEventListener('input',scheduleArticleDraftSave);form.addEventListener('change',scheduleArticleDraftSave);
+  if(!articleDraftBeforeUnloadAttached){window.addEventListener('beforeunload',saveArticleDraft);articleDraftBeforeUnloadAttached=true}
+  articleDraftStatus('Autosave is on for this device');updateRichEditorStats();
+}
+function restoreArticleDraft(){
+  let draft;try{draft=JSON.parse(localStorage.getItem(articleDraftKey())||'null')}catch(error){return}
+  if(!draft||typeof draft!=='object')return;
+  const when=draft.savedAt?new Date(draft.savedAt).toLocaleString():'';
+  if(!window.confirm(`An unfinished local draft${when?` from ${when}`:''} is available. Restore it? Choose Cancel to discard it.`)){
+    try{localStorage.removeItem(articleDraftKey())}catch(error){}
+    return;
+  }
+  const set=(id,value)=>{const field=document.getElementById(id);if(field&&value!==undefined)field.value=value};
+  set('f-t',draft.title);set('f-l',draft.language);set('f-d',draft.date);set('f-c',draft.category);
+  updateSubs(draft.category||'');set('f-sc',draft.subcategory);set('f-col',draft.collection);set('f-co',draft.collectionOrder);set('f-e',draft.excerpt);
+  const editor=richEditor();if(editor)editor.innerHTML=safePostHtml(String(draft.html||''));
+  collapseRepeatedBlankBlocks(editor);convertMarkdownTablesInEditor(editor);updateRichEditorStats();
+  articleDraftStatus('Recovered draft · autosave is on');
+}
+function clearArticleDraft(){clearTimeout(articleDraftTimer);try{localStorage.removeItem(articleDraftKey())}catch(error){}}
+function previewArticle(){
+  const dialog=document.getElementById('article-preview-dialog')||document.createElement('dialog');
+  dialog.id='article-preview-dialog';dialog.className='article-preview-dialog';
+  const title=document.getElementById('f-t')?.value.trim()||'Untitled article',date=document.getElementById('f-d')?.value.trim()||todayStr(),category=document.getElementById('f-c')?.selectedOptions[0]?.textContent||'';
+  const html=richEditorHtml(),existing=(sandboxMode?SANDBOX_POSTS:POSTS).find(post=>String(post.id)===String(editId)),previewPost={...(existing||{}),html,body:richEditorText()},content=postContent(previewPost)||'<p><em>Your article body is empty.</em></p>';
+  dialog.innerHTML=`<div class="article-preview-dialog__head"><div><span>Reader preview · not published</span><h2>${esc(title)}</h2><p>${esc(category)} · ${esc(date)}</p></div><button type="button" class="cancelbtn" onclick="document.getElementById('article-preview-dialog').close()">Close preview</button></div><div class="article-preview-dialog__body pbody richbody">${content}</div>`;
+  if(!dialog.isConnected)document.body.appendChild(dialog);
+  if(!dialog.open)dialog.showModal();
+}
 function buildFormHtml(){
   const sourcePosts=sandboxMode?SANDBOX_POSTS:POSTS,p=editId?sourcePosts.find(x=>x.id===editId):null;
   const catOpts=Object.keys(CATS).map(k=>`<option value="${k}"${p&&p.cc===k?' selected':''}>${esc(CATS[k].label)}</option>`).join('');
@@ -1398,7 +1446,7 @@ function buildFormHtml(){
       <div class="frow"><label>Collection order <span style="font-weight:400;color:var(--gd)">(optional)</span></label><input type="number" id="f-co" min="1" step="1" placeholder="e.g. 1"></div>
     </div>
     <div class="frow"><label>Excerpt <span style="font-weight:400;color:var(--gd)">(optional)</span></label><textarea id="f-e" rows="2" placeholder="Auto-generated if blank"></textarea></div>
-    <p class="import-note">Use the toolbar to format your writing. Existing formatted posts open here with their formatting preserved.</p>
+    <p class="import-note">Format with the toolbar, then preview the reader view before saving. An unfinished draft is autosaved in this browser and can be restored when you reopen the article.</p>
     <div class="frow"><label>Body</label>
       <div class="rich-editor">
         <div class="rich-toolbar" role="toolbar" aria-label="Article formatting tools">
@@ -1420,27 +1468,29 @@ function buildFormHtml(){
           <div class="rich-toolbar__group" aria-label="Insert content">
             <button type="button" onmousedown="event.preventDefault()" onclick="richLink()" title="Add link">🔗 Link</button><button type="button" onmousedown="event.preventDefault()" onclick="richCommand('unlink')" title="Remove link">Unlink</button><button type="button" onmousedown="event.preventDefault()" onclick="richImage()" title="Add image from a link">🖼 Image</button><button type="button" onmousedown="event.preventDefault()" onclick="richTable()" title="Insert a table">▦ Table</button><button type="button" onmousedown="event.preventDefault()" onclick="richInsertRule()" title="Insert a divider">―</button>
           </div>
-          <div class="rich-toolbar__group" aria-label="Cleanup"><button type="button" onmousedown="event.preventDefault()" onclick="richClearFormatting()" title="Clear selected formatting">Tx Clear</button></div>
+          <div class="rich-toolbar__group" aria-label="Preview and cleanup"><button type="button" onmousedown="event.preventDefault()" onclick="richClearFormatting()" title="Clear selected formatting">Tx Clear</button><button type="button" onclick="previewArticle()" title="Preview as a reader">👁 Preview</button></div>
+          <span id="article-draft-status" class="rich-toolbar__autosave">Autosave is on for this device</span>
         </div>
         <div id="f-b" class="rich-editor__body" contenteditable="true" role="textbox" aria-multiline="true" spellcheck="true" data-placeholder="Write your post here..." oninput="captureRichSelection();updateRichEditorStats()" onkeyup="captureRichSelection()" onmouseup="captureRichSelection()" onfocus="captureRichSelection()" onpaste="richPastePlainText(event)"></div>
         <div class="rich-editor__status"><span>Tip: Ctrl+B bold · Ctrl+I italic · Ctrl+Z undo</span><span id="rich-editor-stats" aria-live="polite">0 words · about 1 min read</span></div>
       </div>
       <p class="rich-editor__hint">For a header row, put it first, then a divider. For a header column, mark the first divider cell <code>:row-header:</code> (for example, <code>| :row-header: | --- | --- |</code>), then put the data rows below. For a plain grid, start with a regular divider row.</p>
     </div>
-    <div class="fbts"><button class="savebtn" onclick="savePost()">💾 Save</button><button class="cancelbtn" onclick="cancelForm()">Cancel</button></div>
+    <div class="fbts"><button class="savebtn" onclick="savePost()">💾 Save</button><button type="button" class="cancelbtn" onclick="cancelForm()">Cancel</button></div>
   </div>`
 }
-function startAdd(){sandboxMode=false;editId=null;document.getElementById('afw').innerHTML=buildFormHtml();document.getElementById('f-d').value=todayStr();document.getElementById('afw').scrollIntoView({behavior:'smooth',block:'start'})}
-function startAddSandbox(){sandboxMode=true;editId=null;document.getElementById('afw').innerHTML=buildFormHtml();document.getElementById('f-d').value=todayStr();document.getElementById('afw').scrollIntoView({behavior:'smooth',block:'start'})}
+function startAdd(){sandboxMode=false;editId=null;document.getElementById('afw').innerHTML=buildFormHtml();document.getElementById('f-d').value=todayStr();initArticleDraftAutosave();restoreArticleDraft();document.getElementById('afw').scrollIntoView({behavior:'smooth',block:'start'})}
+function startAddSandbox(){sandboxMode=true;editId=null;document.getElementById('afw').innerHTML=buildFormHtml();document.getElementById('f-d').value=todayStr();initArticleDraftAutosave();restoreArticleDraft();document.getElementById('afw').scrollIntoView({behavior:'smooth',block:'start'})}
 function startEdit(id){
   sandboxMode=false;editId=id;const p=POSTS.find(x=>x.id===id);if(!p)return;
   document.getElementById('afw').innerHTML=buildFormHtml();
   document.getElementById('f-t').value=p.title;document.getElementById('f-d').value=p.date;
   document.getElementById('f-e').value=p.exc||'';setRichEditorContent(p);document.getElementById('f-co').value=Number(p.collectionOrder)>0?p.collectionOrder:'';
+  initArticleDraftAutosave();restoreArticleDraft();
   document.getElementById('afw').scrollIntoView({behavior:'smooth',block:'start'})
 }
-function startEditSandbox(id){sandboxMode=true;editId=id;const p=SANDBOX_POSTS.find(x=>x.id===id);if(!p)return;document.getElementById('afw').innerHTML=buildFormHtml();document.getElementById('f-t').value=p.title;document.getElementById('f-d').value=p.date||todayStr();document.getElementById('f-e').value=p.exc||'';setRichEditorContent(p);document.getElementById('f-co').value='';document.getElementById('afw').scrollIntoView({behavior:'smooth',block:'start'})}
-function cancelForm(){document.getElementById('afw').innerHTML='';editId=null;sandboxMode=false}
+function startEditSandbox(id){sandboxMode=true;editId=id;const p=SANDBOX_POSTS.find(x=>x.id===id);if(!p)return;document.getElementById('afw').innerHTML=buildFormHtml();document.getElementById('f-t').value=p.title;document.getElementById('f-d').value=p.date||todayStr();document.getElementById('f-e').value=p.exc||'';setRichEditorContent(p);document.getElementById('f-co').value='';initArticleDraftAutosave();restoreArticleDraft();document.getElementById('afw').scrollIntoView({behavior:'smooth',block:'start'})}
+function cancelForm(keepDraft=true){if(keepDraft)saveArticleDraft();clearTimeout(articleDraftTimer);document.getElementById('afw').innerHTML='';editId=null;sandboxMode=false}
 async function savePost(){
   const title=document.getElementById('f-t').value.trim(),langV=document.getElementById('f-l').value;
   const catKey=document.getElementById('f-c').value,subcat=document.getElementById('f-sc').value;
@@ -1453,7 +1503,7 @@ async function savePost(){
   try{
     if(savingSandbox){await window.saveFirestoreSandboxPost(post);if(editId){const i=SANDBOX_POSTS.findIndex(x=>x.id===editId);if(i>=0)SANDBOX_POSTS[i]=post}else SANDBOX_POSTS.unshift(post)}
     else{await svP(post);if(editId){const i=POSTS.findIndex(x=>x.id===editId);if(i>=0)POSTS[i]=post}else POSTS.unshift(post)}
-    cancelForm();renderAdPosts();if(!savingSandbox)renderHome();
+    clearArticleDraft();cancelForm(false);renderAdPosts();if(!savingSandbox)renderHome();
   }catch(e){console.error('Post save failed:',e);alert('The post could not be saved. Please try again.')}
 }
 
