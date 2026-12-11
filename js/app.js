@@ -237,7 +237,7 @@ function safeContentUrl(value){
 function safePostHtml(html){
   const template=document.createElement('template');
   template.innerHTML=String(html||'');
-  const allowed=new Set(['a','b','blockquote','br','code','div','em','h2','h3','h4','i','img','li','ol','p','pre','span','strong','table','tbody','td','th','thead','tr','u','ul']);
+  const allowed=new Set(['a','b','blockquote','br','code','div','em','h2','h3','h4','hr','i','img','li','ol','p','pre','s','span','strong','sub','sup','table','tbody','td','th','thead','tr','u','ul']);
   const blocked=new Set(['base','embed','form','iframe','link','meta','object','script','style','svg']);
   for(const el of Array.from(template.content.querySelectorAll('*')).reverse()){
     const tag=el.tagName.toLowerCase();
@@ -248,14 +248,16 @@ function safePostHtml(html){
     const alt=tag==='img'?(el.getAttribute('alt')||''):'';
     const className=el.getAttribute('class')||'';
     const sizeClass=tag==='span'&&['rt-size-small','rt-size-large'].includes(className)?className:'';
+    const inlineClass=tag==='span'&&['rt-color-red','rt-color-blue','rt-color-green','rt-color-brown','rt-color-gray','rt-highlight-yellow','rt-highlight-blue','rt-highlight-green'].includes(className)?className:'';
     const tableAlignClass=['td','th'].includes(tag)&&['md-align-left','md-align-center','md-align-right'].includes(className)?className:'';
+    const blockAlignClass=['div','p','h2','h3','h4'].includes(tag)&&['rt-align-left','rt-align-center','rt-align-right','rt-align-justify'].includes(className)?className:'';
     for(const attr of Array.from(el.attributes))el.removeAttribute(attr.name);
     if(tag==='a'&&href){el.setAttribute('href',href);el.setAttribute('target','_blank');el.setAttribute('rel','noopener noreferrer')}
     if(tag==='img'){
       if(!src){el.remove();continue}
       el.setAttribute('src',src);if(alt)el.setAttribute('alt',alt)
     }
-    if(sizeClass||tableAlignClass)el.setAttribute('class',sizeClass||tableAlignClass);
+    if(sizeClass||inlineClass||tableAlignClass||blockAlignClass)el.setAttribute('class',sizeClass||inlineClass||tableAlignClass||blockAlignClass);
   }
   return template.innerHTML;
 }
@@ -1243,10 +1245,19 @@ function normaliseRichFontSize(){
     }else font.replaceWith(...children);
   });
 }
+function normaliseRichAlignment(){
+  const editor=richEditor();if(!editor)return;
+  editor.querySelectorAll('div,p,h2,h3,h4').forEach(block=>{
+    const align=String(block.getAttribute('align')||block.style.textAlign||'').toLowerCase();
+    if(!['left','center','right','justify'].includes(align))return;
+    block.classList.remove('rt-align-left','rt-align-center','rt-align-right','rt-align-justify');
+    block.classList.add(`rt-align-${align}`);block.removeAttribute('align');block.style.removeProperty('text-align');
+  });
+}
 function richCommand(command,value=null){
   if(!restoreRichSelection())return;
   document.execCommand(command,false,value);
-  normaliseRichFontSize();captureRichSelection();
+  normaliseRichFontSize();normaliseRichAlignment();captureRichSelection();updateRichEditorStats();
 }
 function richBlock(tag){
   if(!['p','h2','h3','h4'].includes(tag))return;
@@ -1256,8 +1267,15 @@ function richFontSize(direction){richCommand('fontSize',direction==='increase'?'
 function richClearFormatting(){
   richCommand('removeFormat');
   const editor=richEditor();if(!editor)return;
-  editor.querySelectorAll('span.rt-size-small,span.rt-size-large').forEach(span=>span.replaceWith(...Array.from(span.childNodes)));
+  editor.querySelectorAll('span[class^="rt-"]').forEach(span=>span.replaceWith(...Array.from(span.childNodes)));
   captureRichSelection();
+}
+function richInlineStyle(className){
+  const allowed=['rt-color-red','rt-color-blue','rt-color-green','rt-color-brown','rt-color-gray','rt-highlight-yellow','rt-highlight-blue','rt-highlight-green'];
+  if(!allowed.includes(className)||!restoreRichSelection()||!richSelection||richSelection.collapsed){alert('Select some text first, then choose a color.');return}
+  const range=richSelection.cloneRange(),span=document.createElement('span');span.className=className;
+  span.append(range.extractContents());range.insertNode(span);
+  const selection=window.getSelection();selection.removeAllRanges();const next=document.createRange();next.selectNodeContents(span);selection.addRange(next);captureRichSelection();
 }
 function richLink(){
   const entered=window.prompt('Paste a link (https://...)');if(entered===null)return;
@@ -1270,6 +1288,21 @@ function richImage(){
   const src=safeContentUrl(entered.trim());
   if(!src){alert('Please enter a valid http or https image link.');return}
   richCommand('insertImage',src);
+}
+function richTable(){
+  const rowInput=window.prompt('How many body rows?', '3');if(rowInput===null)return;
+  const columnInput=window.prompt('How many columns?', '3');if(columnInput===null)return;
+  const rows=Number.parseInt(rowInput,10),columns=Number.parseInt(columnInput,10);
+  if(!Number.isInteger(rows)||!Number.isInteger(columns)||rows<1||columns<1||rows>20||columns>10){alert('Choose 1–20 rows and 1–10 columns.');return}
+  const heading=Array.from({length:columns},(_,i)=>`<th>Heading ${i+1}</th>`).join('');
+  const body=Array.from({length:rows},()=>`<tr>${Array.from({length:columns},()=>'<td><br></td>').join('')}</tr>`).join('');
+  richCommand('insertHTML',`<table><thead><tr>${heading}</tr></thead><tbody>${body}</tbody></table><p><br></p>`);
+}
+function richInsertRule(){richCommand('insertHTML','<hr><p><br></p>')}
+function updateRichEditorStats(){
+  const editor=richEditor(),stats=document.getElementById('rich-editor-stats');if(!editor||!stats)return;
+  const words=(editor.innerText||'').trim().split(/\s+/).filter(Boolean).length;
+  stats.textContent=`${words.toLocaleString()} ${words===1?'word':'words'} · about ${Math.max(1,Math.ceil(words/200))} min read`;
 }
 function richPastePlainText(event){
   event.preventDefault();
@@ -1327,6 +1360,7 @@ function convertMarkdownTablesInEditor(editor){
 function richEditorHtml(){
   const editor=richEditor();if(!editor)return'';
   normaliseRichFontSize();
+  normaliseRichAlignment();
   collapseRepeatedBlankBlocks(editor);
   convertMarkdownTablesInEditor(editor);
   collapseRepeatedBlankBlocks(editor);
@@ -1339,6 +1373,7 @@ function setRichEditorContent(post){
   const editor=richEditor();if(!editor)return;
   editor.innerHTML=post.html?markdownTablesInHtml(post.html):bodyToRichHtml(post.body||'');
   convertMarkdownTablesInEditor(editor);
+  collapseRepeatedBlankBlocks(editor);updateRichEditorStats();
   richSelection=null;
 }
 function buildFormHtml(){
@@ -1366,30 +1401,29 @@ function buildFormHtml(){
     <p class="import-note">Use the toolbar to format your writing. Existing formatted posts open here with their formatting preserved.</p>
     <div class="frow"><label>Body</label>
       <div class="rich-editor">
-        <div class="rich-toolbar" aria-label="Text formatting tools">
-          <button type="button" onmousedown="event.preventDefault()" onclick="richCommand('bold')" title="Bold"><strong>B</strong></button>
-          <button type="button" onmousedown="event.preventDefault()" onclick="richCommand('italic')" title="Italic"><em>I</em></button>
-          <button type="button" onmousedown="event.preventDefault()" onclick="richCommand('underline')" title="Underline"><u>U</u></button>
-          <button type="button" onmousedown="event.preventDefault()" onclick="richFontSize('decrease')" title="Decrease font size">A−</button>
-          <button type="button" onmousedown="event.preventDefault()" onclick="richFontSize('increase')" title="Increase font size">A+</button>
-          <select onmousedown="captureRichSelection()" onchange="richBlock(this.value);this.value=''" title="Text style">
-            <option value="">Text style</option><option value="p">Normal text</option><option value="h2">Large heading</option><option value="h3">Medium heading</option><option value="h4">Small heading</option>
-          </select>
-          <span class="rich-toolbar__break"></span>
-          <button type="button" onmousedown="event.preventDefault()" onclick="richCommand('insertUnorderedList')" title="Bulleted list">• List</button>
-          <button type="button" onmousedown="event.preventDefault()" onclick="richCommand('insertOrderedList')" title="Numbered list">1. List</button>
-          <button type="button" onmousedown="event.preventDefault()" onclick="richCommand('outdent')" title="Decrease list indentation">⇤</button>
-          <button type="button" onmousedown="event.preventDefault()" onclick="richCommand('indent')" title="Indent list item / create a sub-list">⇥</button>
-          <button type="button" onmousedown="event.preventDefault()" onclick="richCommand('formatBlock','blockquote')" title="Quote">❝</button>
-          <button type="button" onmousedown="event.preventDefault()" onclick="richCommand('formatBlock','pre')" title="Code block">&lt;/&gt;</button>
-          <span class="rich-toolbar__break"></span>
-          <button type="button" onmousedown="event.preventDefault()" onclick="richLink()" title="Add link">🔗</button>
-          <button type="button" onmousedown="event.preventDefault()" onclick="richImage()" title="Add image from a link">🖼</button>
-          <button type="button" onmousedown="event.preventDefault()" onclick="richClearFormatting()" title="Clear selected formatting">Tx</button>
-          <button type="button" onmousedown="event.preventDefault()" onclick="richCommand('undo')" title="Undo">↶</button>
-          <button type="button" onmousedown="event.preventDefault()" onclick="richCommand('redo')" title="Redo">↷</button>
+        <div class="rich-toolbar" role="toolbar" aria-label="Article formatting tools">
+          <div class="rich-toolbar__group" aria-label="History"><button type="button" onmousedown="event.preventDefault()" onclick="richCommand('undo')" title="Undo">↶</button><button type="button" onmousedown="event.preventDefault()" onclick="richCommand('redo')" title="Redo">↷</button></div>
+          <div class="rich-toolbar__group" aria-label="Text style">
+            <select onmousedown="captureRichSelection()" onchange="richBlock(this.value);this.value=''" aria-label="Text style"><option value="">Paragraph style</option><option value="p">Normal text</option><option value="h2">Large heading</option><option value="h3">Medium heading</option><option value="h4">Small heading</option></select>
+            <button type="button" onmousedown="event.preventDefault()" onclick="richFontSize('decrease')" title="Decrease font size">A−</button><button type="button" onmousedown="event.preventDefault()" onclick="richFontSize('increase')" title="Increase font size">A+</button>
+          </div>
+          <div class="rich-toolbar__group" aria-label="Character formatting">
+            <button type="button" onmousedown="event.preventDefault()" onclick="richCommand('bold')" title="Bold"><strong>B</strong></button><button type="button" onmousedown="event.preventDefault()" onclick="richCommand('italic')" title="Italic"><em>I</em></button><button type="button" onmousedown="event.preventDefault()" onclick="richCommand('underline')" title="Underline"><u>U</u></button><button type="button" onmousedown="event.preventDefault()" onclick="richCommand('strikeThrough')" title="Strikethrough"><s>S</s></button><button type="button" onmousedown="event.preventDefault()" onclick="richCommand('subscript')" title="Subscript">x₂</button><button type="button" onmousedown="event.preventDefault()" onclick="richCommand('superscript')" title="Superscript">x²</button>
+            <select onmousedown="captureRichSelection()" onchange="richInlineStyle(this.value);this.value=''" aria-label="Text color"><option value="">Text color</option><option value="rt-color-red">Red</option><option value="rt-color-blue">Blue</option><option value="rt-color-green">Green</option><option value="rt-color-brown">Brown</option><option value="rt-color-gray">Gray</option></select><select onmousedown="captureRichSelection()" onchange="richInlineStyle(this.value);this.value=''" aria-label="Highlight"><option value="">Highlight</option><option value="rt-highlight-yellow">Yellow</option><option value="rt-highlight-blue">Blue</option><option value="rt-highlight-green">Green</option></select>
+          </div>
+          <div class="rich-toolbar__group" aria-label="Paragraph layout">
+            <button type="button" onmousedown="event.preventDefault()" onclick="richCommand('justifyLeft')" title="Align left">⇤</button><button type="button" onmousedown="event.preventDefault()" onclick="richCommand('justifyCenter')" title="Center">↔</button><button type="button" onmousedown="event.preventDefault()" onclick="richCommand('justifyRight')" title="Align right">⇥</button><button type="button" onmousedown="event.preventDefault()" onclick="richCommand('justifyFull')" title="Justify">☰</button>
+          </div>
+          <div class="rich-toolbar__group" aria-label="Lists and blocks">
+            <button type="button" onmousedown="event.preventDefault()" onclick="richCommand('insertUnorderedList')" title="Bulleted list">• List</button><button type="button" onmousedown="event.preventDefault()" onclick="richCommand('insertOrderedList')" title="Numbered list">1. List</button><button type="button" onmousedown="event.preventDefault()" onclick="richCommand('outdent')" title="Decrease indentation">⇤</button><button type="button" onmousedown="event.preventDefault()" onclick="richCommand('indent')" title="Increase indentation">⇥</button><button type="button" onmousedown="event.preventDefault()" onclick="richCommand('formatBlock','blockquote')" title="Quote">❝</button><button type="button" onmousedown="event.preventDefault()" onclick="richCommand('formatBlock','pre')" title="Code block">&lt;/&gt;</button>
+          </div>
+          <div class="rich-toolbar__group" aria-label="Insert content">
+            <button type="button" onmousedown="event.preventDefault()" onclick="richLink()" title="Add link">🔗 Link</button><button type="button" onmousedown="event.preventDefault()" onclick="richCommand('unlink')" title="Remove link">Unlink</button><button type="button" onmousedown="event.preventDefault()" onclick="richImage()" title="Add image from a link">🖼 Image</button><button type="button" onmousedown="event.preventDefault()" onclick="richTable()" title="Insert a table">▦ Table</button><button type="button" onmousedown="event.preventDefault()" onclick="richInsertRule()" title="Insert a divider">―</button>
+          </div>
+          <div class="rich-toolbar__group" aria-label="Cleanup"><button type="button" onmousedown="event.preventDefault()" onclick="richClearFormatting()" title="Clear selected formatting">Tx Clear</button></div>
         </div>
-        <div id="f-b" class="rich-editor__body" contenteditable="true" role="textbox" aria-multiline="true" spellcheck="true" data-placeholder="Write your post here..." oninput="captureRichSelection()" onkeyup="captureRichSelection()" onmouseup="captureRichSelection()" onfocus="captureRichSelection()" onpaste="richPastePlainText(event)"></div>
+        <div id="f-b" class="rich-editor__body" contenteditable="true" role="textbox" aria-multiline="true" spellcheck="true" data-placeholder="Write your post here..." oninput="captureRichSelection();updateRichEditorStats()" onkeyup="captureRichSelection()" onmouseup="captureRichSelection()" onfocus="captureRichSelection()" onpaste="richPastePlainText(event)"></div>
+        <div class="rich-editor__status"><span>Tip: Ctrl+B bold · Ctrl+I italic · Ctrl+Z undo</span><span id="rich-editor-stats" aria-live="polite">0 words · about 1 min read</span></div>
       </div>
       <p class="rich-editor__hint">For a header row, put it first, then a divider. For a header column, mark the first divider cell <code>:row-header:</code> (for example, <code>| :row-header: | --- | --- |</code>), then put the data rows below. For a plain grid, start with a regular divider row.</p>
     </div>
