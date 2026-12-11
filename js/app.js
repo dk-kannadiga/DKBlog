@@ -8,6 +8,7 @@ const LC={'ಕನ್ನಡ':'kn','English':'en','Mixed':'mixed'};
 let POSTS=[],COLLECTIONS=[],BOOKS=[],postsLoading=true,collectionsLoading=true,libraryLoading=false,libraryLoaded=false,contentLoading=true,CATS=JSON.parse(JSON.stringify(DC)),likes={},likedMe=new Set();
 let Q=null,QA=[],qDraft=[],editQId=false,certDraft=null,qSubmitted=false,qSubmissionQuizId=null,qSubmissionCheckInFlight=false,qSubmitting=false,qSavedResult=null,prizeExportData=null,qQuizStartedId=null;
 let adminAuth=false,editId=null,collectionEditId=null,bookEditId=null,catF='all',searchQ='',librarySearchQ='',libraryAvailability='all',librarySort='bookIdAsc',libraryRequests=[],libraryAdminLoading=false,participantStatus=null,participantSort={field:'score',direction:'desc'},commentCache=new Map();
+window.addEventListener('scroll',()=>{const button=document.getElementById('article-back-to-top');if(button)button.classList.toggle('is-visible',window.scrollY>650)},{passive:true});
 let sandboxMode=false,SANDBOX_POSTS=[];
 let analyticsDays=30;
 const HOME_PAGE_SIZE=12;
@@ -394,6 +395,7 @@ function collectionPosts(id){
   return POSTS.filter(post=>String(post.collectionId||'')===String(id)).sort((a,b)=>position(a)-position(b)||Number(a.id)-Number(b.id));
 }
 function go(page,id,{sync=true,replace=false}={}){
+  if(page!=='post')document.getElementById('article-back-to-top')?.remove();
   if(page==='notfound'){
     document.querySelectorAll('.page').forEach(p=>p.classList.remove('on'));
     let missing=document.getElementById('pnotfound');if(!missing){missing=document.createElement('div');missing.id='pnotfound';missing.className='page';missing.innerHTML='<div class="pc"><h1 class="stitle">ಈ ಪುಟ ಸಿಗಲಿಲ್ಲ</h1><p>ಕೊಂಡಿ ತಪ್ಪಾಗಿರಬಹುದು ಅಥವಾ ಈ ಪುಟವನ್ನು ತೆಗೆದುಹಾಕಿರಬಹುದು.</p><a href="/">ಮುಖಪುಟಕ್ಕೆ ಹಿಂತಿರುಗಿ</a></div>';document.body.appendChild(missing)}missing.classList.add('on');return;
@@ -504,7 +506,7 @@ async function renderPost(id){
   el.innerHTML=`<div class="pvh">
     ${postTags(p)}
     <h1>${esc(p.title)}</h1><p class="pmeta">ಬರೆದ ದಿನ: ${p.date}</p></div>
-    <div class="pbody${p.cc==='poem'?' poem':''}${p.html?' richbody':''}">${postContent(p)}</div>
+    <div id="article-navigation-${esc(p.id)}"></div><div class="pbody${p.cc==='poem'?' poem':''}${p.html?' richbody':''}">${postContent(p)}</div>
     <div class="div">✦</div>
     <div class="pactions">
       <button class="lbtn${il?' liked':''}" id="lb${p.id}" onclick="tlike(${p.id})">${il?'♥':'♡'} <span id="lc${p.id}">${lc}</span> ${lc===1?'ಮೆಚ್ಚುಗೆ':'ಮೆಚ್ಚುಗೆಗಳು'}</button>
@@ -527,7 +529,23 @@ async function renderPost(id){
       <button class="back" onclick="go('index')">☰ ಪಟ್ಟಿ</button>
       <button class="back" onclick="go('about')">✍ ನನ್ನ ಬಗ್ಗೆ</button>
     </div>`;
+  setupArticleNavigation(p.id);
   loadArticleReading(p);
+}
+function setupArticleNavigation(postId){
+  document.getElementById('article-back-to-top')?.remove();
+  const body=document.querySelector('#pvc .pbody'),host=document.getElementById('article-navigation-'+postId);if(!body||!host)return;
+  const wordCount=(body.textContent||'').trim().split(/\s+/).filter(Boolean).length;
+  if(wordCount<700)return;
+  const headings=Array.from(body.querySelectorAll('h2,h3')).filter(heading=>(heading.textContent||'').trim());
+  if(headings.length>=2){
+    const safePostId=String(postId).replace(/[^a-zA-Z0-9_-]/g,'-');
+    const entries=headings.map((heading,index)=>{const id=`article-section-${safePostId}-${index+1}`;heading.id=id;return`<li class="article-toc__level-${heading.tagName.toLowerCase()}"><button type="button" data-article-target="${id}">${esc(heading.textContent.trim())}</button></li>`}).join('');
+    host.innerHTML=`<details class="article-toc"><summary>ಈ ಬರಹದಲ್ಲಿ <span>${headings.length} ವಿಭಾಗಗಳು</span></summary><nav aria-label="ಈ ಬರಹದ ವಿಷಯ ಸೂಚಿ"><ol>${entries}</ol></nav></details>`;
+    host.querySelectorAll('[data-article-target]').forEach(button=>button.addEventListener('click',()=>document.getElementById(button.dataset.articleTarget)?.scrollIntoView({behavior:'smooth',block:'start'})));
+  }
+  const button=document.createElement('button');button.type='button';button.id='article-back-to-top';button.className='article-back-to-top';button.textContent='↑ ಮೇಲಕ್ಕೆ';button.setAttribute('aria-label','ಬರಹದ ಆರಂಭಕ್ಕೆ ಹಿಂತಿರುಗಿ');button.addEventListener('click',()=>window.scrollTo({top:0,behavior:'smooth'}));document.body.appendChild(button);
+  button.classList.toggle('is-visible',window.scrollY>650);
 }
 async function loadArticleReading(post){
   try{await ensureAllPosts()}catch(error){console.error('Related writings load failed:',error);return}

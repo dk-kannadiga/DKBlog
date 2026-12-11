@@ -2,6 +2,15 @@
 .article-neighbors a,.author-projects section{display:block;background:var(--cb);border:1px solid var(--gl);border-radius:8px;padding:16px;color:var(--ink);text-decoration:none;overflow-wrap:anywhere}
 .article-neighbors a:hover{border-color:var(--ac)}.article-neighbors small,.article-neighbors strong{display:block}.article-neighbors small{color:var(--il)}
 .article-related h2,.author-projects h2{font-size:1.1rem;color:var(--ac)}.author-projects a{color:var(--ac)}
+.article-toc{margin:18px 0 26px;background:var(--cb);border:1px solid var(--gl);border-left:4px solid var(--ac);border-radius:8px;color:var(--ink)}
+.article-toc summary{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:13px 16px;color:var(--ac);font-weight:700;cursor:pointer;list-style:none}
+.article-toc summary::-webkit-details-marker{display:none}.article-toc summary::after{content:'＋';font-size:1rem}.article-toc[open] summary::after{content:'−'}
+.article-toc summary span{margin-left:auto;color:var(--il);font-size:.75rem;font-weight:400}
+.article-toc nav{padding:0 18px 14px 38px}.article-toc ol{margin:0;padding:0;display:grid;gap:5px}.article-toc li{padding-left:0;color:var(--il);line-height:1.55}.article-toc li.article-toc__level-h3{margin-left:16px;list-style-type:circle}
+.article-toc button{display:block;width:100%;padding:2px 0;border:0;background:transparent;color:var(--ac);font:inherit;text-align:left;cursor:pointer}.article-toc button:hover,.article-toc button:focus-visible{text-decoration:underline}
+.pbody :is(h2,h3){scroll-margin-top:20px}
+.article-back-to-top{position:fixed;right:max(18px,env(safe-area-inset-right));bottom:max(20px,env(safe-area-inset-bottom));z-index:20;padding:10px 15px;border:1px solid var(--gl);border-radius:24px;background:var(--cb);color:var(--ac);font-family:inherit;font-size:.85rem;font-weight:600;box-shadow:0 3px 14px #0002;opacity:0;visibility:hidden;transform:translateY(8px);transition:opacity .18s,transform .18s,visibility .18s;cursor:pointer}
+.article-back-to-top.is-visible{opacity:1;visibility:visible;transform:translateY(0)}
 .site-header{--header-text:#fff8ec;position:relative;gap:8px 20px}.site-brand{text-decoration:none}.site-nav{align-items:center;gap:4px}
 .site-header .site-nav>a,.site-header .site-menu summary{border:0;border-radius:7px;padding:8px 10px;background:transparent;color:var(--header-text);font-family:inherit;white-space:nowrap;line-height:1.5;font-size:.86rem}
 html[data-theme] header .site-header .site-nav>a{color:var(--header-text)}
