@@ -1142,6 +1142,43 @@ async function aTab(btn,tab){
     catch(error){console.error('Private quiz load failed:',error);document.getElementById('atab-quiz').innerHTML='<div class="empty">Private quiz data could not be loaded. Refresh and try again.</div>'}
   }
   else if(tab==='analytics')loadAdminAnalytics();
+  else if(tab==='subscriber-mail')loadAdminSubscriberMail();
+}
+
+function requestAdminMailer(action,extra={}){
+  return new Promise(async resolve=>{
+    try{
+      if(!adminAuth||!window.isFirebaseOwner())throw new Error('Sign in with the authorized site owner account first.');
+      const user=window.getCurrentFirebaseUser(),token=await user.getIdToken();
+      const nonce=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
+      const frame=document.createElement('iframe'),form=document.createElement('form');frame.name='dkmail'+nonce;frame.style.display='none';frame.setAttribute('aria-hidden','true');
+      form.method='POST';form.action=window.DK_MAILER_ENDPOINT;form.target=frame.name;form.style.display='none';
+      [['action',action],['token',token],['n',nonce],...Object.entries(extra)].forEach(([k,v])=>{const input=document.createElement('input');input.type='hidden';input.name=k;input.value=String(v);form.appendChild(input)});
+      const finish=result=>{clearTimeout(timer);removeEventListener('message',onMessage);frame.remove();form.remove();resolve(result)};
+      const onMessage=ev=>{if(!/^https:\/\/(?:script\.google\.com|(?:[a-z0-9-]+\.)?googleusercontent\.com)$/.test(ev.origin)||ev.source!==frame.contentWindow)return;const d=ev.data;if(d&&d.dkMailer===2&&d.nonce===nonce&&d.res&&typeof d.res.ok==='boolean')finish(d.res)};
+      addEventListener('message',onMessage);const timer=setTimeout(()=>finish({ok:false,error:'The mail service did not respond. Please retry.'}),30000);
+      document.body.append(frame,form);form.submit();
+    }catch(error){resolve({ok:false,error:error.message||'Could not connect to subscriber email.'})}
+  });
+}
+async function loadAdminSubscriberMail(){
+  const host=document.getElementById('atab-subscriber-mail');if(!host)return;
+  host.innerHTML='<section class="admin-analytics"><h3>Subscriber email</h3><p class="analytics-help">Checking for a new email to review…</p></section>';
+  const result=await requestAdminMailer('preview');
+  if(!result.ok){host.innerHTML=`<section class="admin-analytics"><h3>Subscriber email</h3><div class="analytics-empty">${esc(result.error||'Could not load the pending email.')}</div><button class="editbtn" onclick="loadAdminSubscriberMail()">Try again</button></section>`;return}
+  if(!result.pending){host.innerHTML='<section class="admin-analytics"><h3>Subscriber email</h3><p class="analytics-help">No new subscriber emails are waiting for review.</p><button class="editbtn" onclick="loadAdminSubscriberMail()">Check again</button></section>';return}
+  const batch=result.batch;
+  host.innerHTML=`<section class="admin-analytics"><div class="analytics-header"><div><h3>Review subscriber email</h3><p>New publications wait here. The scheduled check does not email subscribers.</p></div><button class="editbtn" onclick="loadAdminSubscriberMail()">Refresh</button></div><div class="analytics-stats"><article><span>Subject</span><strong style="font-size:1rem">${esc(batch.subject)}</strong></article><article><span>Recipients</span><strong>${Number(batch.recipients)||0}</strong><small>confirmed subscribers eligible for this email</small></article><article><span>Mail quota left</span><strong>${Number(batch.quota)||0}</strong><small>today</small></article></div><div class="analytics-card"><p class="analytics-help">Status: ${esc(batch.status)} · Batch ${esc(batch.id)}</p><div class="apost-acts" style="margin:12px 0"><button class="editbtn" onclick="sendAdminMailerTest()">Send test to me</button><button class="addbtn" onclick="sendAdminMailerBatch(${jsArg(batch.id)},${Number(batch.recipients)||0},${jsArg(batch.subject)})">Send to subscribers</button></div><iframe id="subscriber-mail-preview" title="Email preview" sandbox style="display:block;width:100%;height:680px;border:1px solid var(--gl);background:white"></iframe></div></section>`;
+  const preview=document.getElementById('subscriber-mail-preview');if(preview)preview.srcdoc=batch.html;
+}
+async function sendAdminMailerTest(){
+  const result=await requestAdminMailer('test');alert(result.ok?'A test email was sent only to your signed-in owner email.':(result.error||'The test email could not be sent.'));
+}
+async function sendAdminMailerBatch(batchId,count,subject){
+  if(!confirm(`Send “${subject}” to ${count} eligible subscribers? This cannot be undone.`))return;
+  const result=await requestAdminMailer('send',{batchId,expectedCount:count,confirmed:'yes'});
+  if(!result.ok){alert(result.error||'The subscriber email was not sent. Please refresh the preview.');if(result.refresh)loadAdminSubscriberMail();return}
+  alert(`Subscriber email status: ${result.status}\nSent: ${result.sent}\nStill waiting: ${result.remaining}`);loadAdminSubscriberMail();
 }
 
 async function loadAdminAnalytics(){

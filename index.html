@@ -244,6 +244,7 @@
     <div class="adtab" onclick="aTab(this,'cats')">Categories</div>
     <div class="adtab" onclick="aTab(this,'quiz')">Quiz</div>
     <div class="adtab" onclick="aTab(this,'analytics')">Analytics</div>
+    <div class="adtab" onclick="aTab(this,'subscriber-mail')">Subscriber email</div>
   </div>
   <div id="atab-posts" class="adtabc on">
     <button class="addbtn" onclick="startAdd()">＋ New Post</button>
@@ -278,12 +279,14 @@
   </div>
   <div id="atab-quiz" class="adtabc"></div>
   <div id="atab-analytics" class="adtabc"><div class="empty">Open this tab to load site analytics.</div></div>
+  <div id="atab-subscriber-mail" class="adtabc"><div class="empty">Open this tab to review subscriber email.</div></div>
 </div></div>
 
 <footer>✦ &nbsp; ಡೀಕೆಯ ಬರಹಗಳು &nbsp;·&nbsp; ಬರಹಗಳ ಜಗತ್ತು &nbsp; ✦ <a href="/rss.xml" title="ಆರ್‌ಎಸ್‌ಎಸ್ ಸುದ್ದಿ ಹರಿವಿಗೆ ಚಂದಾದಾರರಾಗಿ">ಆರ್‌ಎಸ್‌ಎಸ್</a><a href="/sitemap.xml" title="ತಾಣದ ನಕ್ಷೆ ನೋಡಿ">ತಾಣದ ನಕ್ಷೆ</a></footer>
 
 <script src="/js/data.js?v=20260905-1"></script>
 <script>
+  window.DK_MAILER_ENDPOINT = 'https://script.google.com/macros/s/AKfycbxr6W_KrFTNOQX0Pb8geHFWtxXmbusdfvQAvcUpwjullLgdnto6G62xCQNMe809tQ5T/exec';
   window.firebaseReady = new Promise((resolve) => {
     window.resolveFirebaseReady = resolve;
   });
@@ -291,7 +294,7 @@
 <script src="/js/quiz-security.js?v=20261001-1"></script>
 <script src="/js/xlsx-export.js?v=20261024-1"></script>
 <script type="module" src="/js/firestore-loader.js?v=analytics-1"></script>
-<script src="/js/app.js?v=20261211-preview-autosave-1"></script>
+<script src="/js/app.js?v=20261211-admin-subscriber-mail-1"></script>
 <script>
   if ("serviceWorker" in navigator) {
     window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js"));

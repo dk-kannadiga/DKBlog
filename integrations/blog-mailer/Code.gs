@@ -6,6 +6,7 @@
 const CFG = {
   site: 'https://dkblog-6c5e5.web.app',
   project: 'dkblog-6c5e5',
+  firebaseApiKey: 'AIzaSyCHuyfBo7zAKlYc6Gq9uOPQavv_bwxh4x4',
   webAppUrl: 'https://script.google.com/macros/s/AKfycbxr6W_KrFTNOQX0Pb8geHFWtxXmbusdfvQAvcUpwjullLgdnto6G62xCQNMe809tQ5T/exec',
   brand: 'ಡೀಕೆಯ ಬರಹಗಳು',
   tagline: 'ಬರಹಗಳ ಜಗತ್ತು',
@@ -123,10 +124,60 @@ function subscribeResult_(email) {
 function doPost(e) {   // the subscribe form posts here (e-mail in the request body, never in a URL) and reads the answer via postMessage
   const p = (e && e.parameter) || {};
   const nonce = /^[A-Za-z0-9]{8,64}$/.test(String(p.n || '')) ? String(p.n) : '';
+  if (String(p.action || '').indexOf('adminMailer:') === 0) {
+    let res;
+    try { res = adminMailerRequest_(p); } catch (err) { console.error(err); res = { ok: false, error: 'The request could not be authorized or completed.' }; }
+    const msg = JSON.stringify({ dkMailer: 2, nonce: nonce, res: res }).replace(/</g, '\\u003c');
+    return HtmlService.createHtmlOutput('<!doctype html><meta charset="utf-8"><script>window.top.postMessage(' + msg + ', ' + JSON.stringify(CFG.site) + ');</script>')
+      .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+  }
   const res = p.website ? { ok: true } : subscribeResult_(p.email);   // filled honeypot = bot
   const msg = JSON.stringify({ dkMailer: 1, nonce: nonce, res: res }).replace(/</g, '\\u003c');
   return HtmlService.createHtmlOutput('<!doctype html><meta charset="utf-8"><script>window.top.postMessage(' + msg + ', ' + JSON.stringify(CFG.site) + ');</script>')
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);   // lets the blog embed this reply in its hidden iframe
+}
+function firebaseAdminFromToken_(token) {
+  token = String(token || '');
+  if (token.length < 100 || token.length > 5000) throw Error('Invalid sign-in token.');
+  const auth = UrlFetchApp.fetch('https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=' + encodeURIComponent(CFG.firebaseApiKey), {
+    method: 'post', contentType: 'application/json', payload: JSON.stringify({ idToken: token }), muteHttpExceptions: true
+  });
+  if (auth.getResponseCode() !== 200) throw Error('The sign-in has expired.');
+  const users = JSON.parse(auth.getContentText()).users || [], user = users[0];
+  if (!user || user.disabled || !user.localId || !user.email) throw Error('Invalid account.');
+  const url = 'https://firestore.googleapis.com/v1/projects/' + encodeURIComponent(CFG.project) + '/databases/(default)/documents/admins/' + encodeURIComponent(user.localId);
+  const role = UrlFetchApp.fetch(url, { headers: { Authorization: 'Bearer ' + token }, muteHttpExceptions: true });
+  if (role.getResponseCode() !== 200) throw Error('This account is not a site administrator.');
+  const fields = (JSON.parse(role.getContentText()).fields || {});
+  if (!fields.enabled || fields.enabled.booleanValue !== true) throw Error('This account is not a site administrator.');
+  return { uid: user.localId, email: String(user.email) };
+}
+function adminMailerRequest_(p) {
+  const user = firebaseAdminFromToken_(p.token), action = String(p.action || '').slice('adminMailer:'.length);
+  if (!['preview', 'test', 'send'].includes(action)) throw Error('Unsupported mail action.');
+  const batch = pendingAlertRows_();
+  if (!batch) return { ok: true, pending: false };
+  const recipients = eligibleAlertRecipients_(batch), subject = subjectFor_(batch.items);
+  if (action === 'preview') return { ok: true, pending: true, batch: { id: batch.id, status: batch.status, subject: subject, recipients: recipients.length, quota: MailApp.getRemainingDailyQuota(), html: alertHtml_(batch.items, 'preview-token') } };
+  if (action === 'test') {
+    MailApp.sendEmail({ to: user.email, subject: '[TEST] ' + subject, htmlBody: alertHtml_(batch.items, 'test-token'), name: CFG.brand });
+    return { ok: true, sentTo: user.email };
+  }
+  if (String(p.confirmed) !== 'yes') throw Error('Explicit confirmation is required.');
+  if (String(p.batchId || '') !== batch.id || Number(p.expectedCount) !== recipients.length) return { ok: false, refresh: true, error: 'The pending email or recipient count changed. Please review the latest preview.' };
+  if (!recipients.length) return { ok: false, refresh: true, error: 'There are no eligible subscribers remaining.' };
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(10000)) return { ok: false, error: 'Another mail task is running. Please try again shortly.' };
+  try {
+    const current = pendingAlertRows_();
+    if (!current || current.id !== batch.id) return { ok: false, refresh: true, error: 'The pending email changed. Please review the latest preview.' };
+    const currentRecipients = eligibleAlertRecipients_(current);
+    if (currentRecipients.length !== recipients.length) return { ok: false, refresh: true, error: 'The recipient count changed. Please review the latest preview.' };
+    deliverPending_(current.id);
+    const remaining = eligibleAlertRecipients_(current).length;
+    const status = current.sheet.getRange(current.row, 4).getValue();
+    return { ok: true, status: String(status), sent: recipients.length - remaining, remaining: remaining };
+  } finally { lock.releaseLock(); }
 }
 function takeConfirmSlot_() {
   const p = PropertiesService.getScriptProperties();
@@ -402,6 +453,5 @@ function prepareImportedSubscribers() {   // migration: paste e-mails (only peop
 function onOpen() {
   SpreadsheetApp.getUi().createMenu('Blog Mailer')
     .addItem('Preview certificates', 'previewCertificates').addItem('Send certificates', 'sendCertificates')
-    .addSeparator().addItem('Preview next subscriber email', 'previewPendingAlert').addItem('Send test of next email to me', 'sendPendingAlertTest').addItem('Send pending email to subscribers', 'sendPendingAlert')
-    .addSeparator().addItem('Prepare imported subscribers', 'prepareImportedSubscribers').addItem('Send test mails to me', 'sendTestMails').addItem('Install / repair', 'installMailer').addToUi();
+    .addSeparator().addItem('Prepare imported subscribers', 'prepareImportedSubscribers').addItem('Install / repair', 'installMailer').addToUi();
 }

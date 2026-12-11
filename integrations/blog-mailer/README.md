@@ -1,11 +1,11 @@
 # DK Blog Mailer (private, no third-party service)
 
 Apps Script bound to a Google Sheet. Mail is sent from the Gmail account that owns the script.
-Subscriber alerts are held for review in the bound Google Sheet. This project sends through the Gmail account that owns the Apps Script; it does not use Brevo.
+Subscriber alerts are queued in the Alerts sheet but managed entirely through the website Admin panel under **Subscriber email**. The site owner can preview, send a test to themselves, or confirm delivery to subscribers without opening Sheets. Each request is verified against Firebase Auth and the caller's enabled `admins/{uid}` record. This project sends through the Gmail account that owns the Apps Script; it does not use Brevo.
 
 ## What it does
 - **Subscribe form** -> confirmation mail -> a confirm page with a button (link scanners cannot confirm anyone) -> welcome mail. Confirmation links expire after 7 days. Every alert has an unsubscribe link (also a button page).
-- **New post, new collection, post added to a collection, new/active quiz:** detected from public Firestore reads every 10 minutes and added to the `Alerts` queue. The trigger never sends subscriber alerts. An owner previews the next email, can send a test to themselves, and must explicitly confirm before sending to subscribers. A new post inside a collection is announced once.
+- **New post, new collection, post added to a collection, new/active quiz:** detected from public Firestore reads every 10 minutes and added to the `Alerts` queue. The trigger never sends subscriber alerts. An owner previews the next email in the website Admin panel, can send a test to themselves, and must explicitly confirm before sending to subscribers. A new post inside a collection is announced once.
 - People who confirm after an alert batch was created do not receive that older batch.
 - **Certificates:** you prepare the `Certificates` tab (Name, Email, Certificate Link, Quiz), then Blog Mailer -> Send certificates. Each file is fetched from Drive and attached. Preparing the sheet stays manual.
 
@@ -19,10 +19,10 @@ Consumer Gmail allows **100 recipients/day** through Apps Script, shared by ever
 
 ## Delivery safety
 
-Pending alert previews show the subject, remaining eligible confirmed subscriber count, quota, and rendered message. A test email goes only to the script owner's account. The subscriber send action displays the subject and exact remaining recipient count and requires a Yes confirmation. Only one batch is sent per action. If quota or an error interrupts delivery, the batch is marked partial; the delivery ledger lets an owner resume without resending recipients already recorded as sent. Review failed/partial batches before retrying. Owner protection cannot be disabled. The manifest requests email identity for owner checks. Certificate SENDING claims are flushed before sending. The test form validates Google reply origins and a random per-request nonce; its endpoint must be configured before use.
+Pending alert previews show the subject, remaining eligible confirmed subscriber count, quota, and rendered message in the website Admin panel. A test email goes only to the signed-in site owner's email. The subscriber send action displays the subject and recipient count and requires explicit confirmation. The server checks the same batch and recipient count again before sending. Only one batch is sent per action. If quota or an error interrupts delivery, the batch is marked partial; the delivery ledger lets an owner resume without resending recipients already recorded as sent. Owner protection cannot be disabled. The manifest requests email identity for owner checks and external requests for Firebase token verification. Certificate SENDING claims are flushed before sending. Subscription and admin responses validate Google reply origins and a random per-request nonce.
 
 ## Who can call what
-Visitors can reach only: the subscribe form (POST), the confirm and unsubscribe pages, and their two button actions (`confirmByToken`, `unsubscribeByToken`). Every owner-only function (including queue review and send actions) refuses anyone but you, the Sheet menu/editor, or the script's own time trigger. Do not share the Sheet or the Apps Script project with anyone: a menu run by another person would send mail from THEIR Gmail.
+Visitors can reach only: the subscribe form (POST), the confirm and unsubscribe pages, and their two button actions (`confirmByToken`, `unsubscribeByToken`). Admin mail actions require a valid Firebase sign-in and enabled admin record; they do not rely on a hidden website-only flag. Timer functions remain restricted to this script's own time trigger. Do not share the Sheet or the Apps Script project with anyone.
 
 E-mail addresses are sent in a POST body, never in a URL. The old GET subscribe path is gone.
 
@@ -38,7 +38,7 @@ E-mail addresses are sent in a POST body, never in a URL. The old GET subscribe 
 5. Paste it into `CFG.webAppUrl` in `Code.gs`, then Deploy -> Manage deployments -> edit -> New version. (Every later code change needs a new version too.)
 6. Paste the same URL into `ENDPOINT` in `subscribe-test/index.html`, commit, deploy the site.
 7. Run `sendTestMails` only if you want the three general template tests sent to the script owner.
-8. For a new subscriber alert, open the Sheet menu `Blog Mailer` -> `Preview next subscriber email`; optionally use `Send test of next email to me`; then choose `Send pending email to subscribers` and confirm the subject and recipient count. The scheduled trigger only queues newly detected publications.
+8. For a new subscriber alert, sign in to the website Admin panel and open `Subscriber email`. Preview the next email, optionally send a test to yourself, then choose `Send to subscribers` and confirm the subject and recipient count. The scheduled trigger only queues newly detected publications.
 
 ## Migrating existing Brevo subscribers (deliberate, not automatic)
 1. In Brevo, export only contacts that are **currently subscribed**. Never import unsubscribed, blocklisted or bounced contacts; their choices must be kept.
