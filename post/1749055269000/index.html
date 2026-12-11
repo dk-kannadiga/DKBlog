@@ -23,7 +23,7 @@
 ಫ್ಯಾಕ್ಟರಿಯಲ್ಲಿ ಜೀತವ ಮಾಡುತ
 ಪುಡಿಗಾಸು...">
   <meta property="og:url" content="https://dkblog-6c5e5.web.app/post/1749055269000">
-  <meta property="og:image" content="https://static-assets.pratilipi.com/pratilipi/cover?pratilipiId=6755373548751197&amp;version=dd7ba2da-a390-4c4e-a1f0-1abd4ccf1beb">
+  <meta property="og:image" content="https://static-assets.pratilipi.com/pratilipi/cover?pratilipiId=6755373548751197&amp;version=dd7ba2da-a390-4c4e-a1f0-1abd4ccf1beb">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="ಶಿಶುಗೀತೆ (?)">
   <meta name="twitter:description" content="ನಾವು ಕೂಡ ಎಳೆಯರು
@@ -43,7 +43,8 @@
   <link rel="alternate" type="application/rss+xml" title="ಡೀಕೆಯ ಬರಹಗಳ ಆರ್‌ಎಸ್‌ಎಸ್ ಸುದ್ದಿ ಹರಿವು" href="/rss.xml">
   <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-8227844604374941" crossorigin="anonymous"></script>
   <link href="https://fonts.googleapis.com/css2?family=Anek+Kannada:wght@400;500;700&family=Noto+Sans+Kannada:wght@400;500;700&family=Lora:ital,wght@0,400;0,600;1,400&family=Playfair+Display:wght@700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/main.css?v=20261210-markdown-tables-3">
+  <link rel="stylesheet" href="/css/main.css?v=20261211-backups-1">
+  <link rel="stylesheet" href="/css/admin-analytics.css?v=20261210-2">
   <link rel="stylesheet" href="/css/themes.css?v=menu-contrast-2">
   <link rel="stylesheet" href="/css/reading.css?v=coffee-nav-position-2">
   <title>ಶಿಶುಗೀತೆ (?)</title>
@@ -257,15 +258,24 @@
     <div class="adtab" onclick="aTab(this,'library')">Library</div>
     <div class="adtab" onclick="aTab(this,'cats')">Categories</div>
     <div class="adtab" onclick="aTab(this,'quiz')">Quiz</div>
+    <div class="adtab" onclick="aTab(this,'analytics')">Analytics</div>
   </div>
   <div id="atab-posts" class="adtabc on">
     <button class="addbtn" onclick="startAdd()">＋ New Post</button>
+    <button class="editbtn" onclick="toggleAllArticleBackups()">Content Backups</button>
+    <div class="article-backups article-backups--all" id="all-article-backups" hidden></div>
+    <h3 class="sandbox-heading">Published articles</h3>
     <div id="afw"></div><div id="apl"></div>
+    <section class="sandbox-panel">
+      <div class="sandbox-panel__header"><div><h3>Sandbox articles</h3><p>Private drafts for testing. They stay off the public site and do not send subscriber emails.</p></div><button class="addbtn" onclick="startAddSandbox()">＋ New Sandbox Article</button></div>
+      <div id="aspl"></div>
+    </section>
   </div>
   <div id="atab-collections" class="adtabc">
     <button class="addbtn" onclick="startAddCollection()">＋ New Collection</button>
     <div id="cfw"></div><div id="cpl"></div>
   </div>
+  <div id="atab-analytics" class="adtabc"></div>
   <div id="atab-library" class="adtabc">
     <button class="addbtn" onclick="startAddLibraryBook()">＋ New Book</button>
     <a class="addbtn" href="https://docs.google.com/spreadsheets/d/1XwOy23aDrMLIUjn2NmypCuKHvpPu0koPuFZ-kn2CDdI/edit" target="_blank" rel="noopener">↗ Open Books Sheet</a>
@@ -297,8 +307,8 @@
 </script>
 <script src="/js/quiz-security.js?v=20261001-1"></script>
 <script src="/js/xlsx-export.js?v=20261024-1"></script>
-<script type="module" src="/js/firestore-loader.js?v=20261001-1"></script>
-<script src="/js/app.js?v=20261210-markdown-tables-3"></script>
+<script type="module" src="/js/firestore-loader.js?v=20261211-backups-1"></script>
+<script src="/js/app.js?v=20261211-backups-1"></script>
 <script>
   if ("serviceWorker" in navigator) {
     window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js"));
