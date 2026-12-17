@@ -1,3 +1,3 @@
-import "./firestore-data.js?v=20261217-backup-delete-1";
+import "./firestore-data.js?v=writing-tools-1";
 
 window.resolveFirebaseReady();

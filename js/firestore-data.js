@@ -6,6 +6,7 @@ import {
   doc,
   getDoc,
   getDocs,
+  getDocsFromServer,
   getFirestore,
   getCountFromServer,
   limit,
@@ -200,6 +201,17 @@ window.deleteFirestorePost = async function (post) {
   await deleteDoc(doc(db, "posts", post.firestoreId || String(post.id)));
 };
 
+window.exportWritings = async function () {
+  await requireUser();
+  if (!owner) throw new Error("Owner authentication required.");
+  const names = ["posts", "sandboxPosts", "collections", "articleBackups"];
+  const records = await Promise.all(names.map(async name => {
+    const snapshot = await getDocsFromServer(collection(db, name));
+    return [name, snapshot.docs.map(item => ({ id: item.id, data: item.data() }))];
+  }));
+  return { exportedAt: new Date().toISOString(), ...Object.fromEntries(records),
+    categories: await window.getFirestoreCategories(), collectionCategories: await window.getCollectionCategories() };
+};
 window.createFirestoreArticleBackup = async function (post, articleType = "published") {
   await requireUser();
   if (!owner) throw new Error("Owner authentication required.");

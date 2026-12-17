@@ -394,6 +394,7 @@ function collectionPosts(id){
   return POSTS.filter(post=>String(post.collectionId||'')===String(id)).sort((a,b)=>position(a)-position(b)||Number(a.id)-Number(b.id));
 }
 function go(page,id,{sync=true,replace=false}={}){
+  window.DKReader?.leave();
   if(page==='notfound'){
     document.querySelectorAll('.page').forEach(p=>p.classList.remove('on'));
     let missing=document.getElementById('pnotfound');if(!missing){missing=document.createElement('div');missing.id='pnotfound';missing.className='page';missing.innerHTML='<div class="pc"><h1 class="stitle">ಈ ಪುಟ ಸಿಗಲಿಲ್ಲ</h1><p>ಕೊಂಡಿ ತಪ್ಪಾಗಿರಬಹುದು ಅಥವಾ ಈ ಪುಟವನ್ನು ತೆಗೆದುಹಾಕಿರಬಹುದು.</p><a href="/">ಮುಖಪುಟಕ್ಕೆ ಹಿಂತಿರುಗಿ</a></div>';document.body.appendChild(missing)}missing.classList.add('on');return;
@@ -450,6 +451,7 @@ function renderCatFilters(){
 
 // ── BLOG RENDER ───────────────────────────────────────
 function renderHome(){
+  window.DKReader?.shelf();
   renderCatFilters();
   const g=document.getElementById('grid'),sr=document.getElementById('sres');
   if(postsLoading){g.innerHTML='<div class="empty">ಬರಹಗಳನ್ನು ತರಲಾಗುತ್ತಿದೆ...</div>';if(sr)sr.textContent='';return}
@@ -527,6 +529,7 @@ async function renderPost(id){
       <button class="back" onclick="go('index')">☰ ಪಟ್ಟಿ</button>
       <button class="back" onclick="go('about')">✍ ನನ್ನ ಬಗ್ಗೆ</button>
     </div>`;
+  window.DKReader?.open(p,el);
   loadArticleReading(p);
 }
 async function loadArticleReading(post){
@@ -661,6 +664,7 @@ async function renderCollection(id){
     <div class="pactions"><button class="sbtn" onclick="shrCollection(${collection.id})">↗ ಸಂಕಲನ ಹಂಚಿಕೊಳ್ಳಿ</button><span class="stoast" id="cst${collection.id}">ಕೊಂಡಿಯನ್ನು ನಕಲಿಸಲಾಗಿದೆ!</span></div>
     ${posts.length?`<div class="collection-post-list">${posts.map((post,index)=>`<article class="collection-post" onclick="go('post',${post.id})"><span class="collection-post__number">${index+1}</span><div><h2>${esc(post.title)}</h2><p>${esc(post.exc||autoExc(post.body))}</p><small>${esc(post.date)} · ${esc(post.cat)}</small></div><span aria-hidden="true">→</span></article>`).join('')}</div>`:'<div class="empty">ಈ ಸಂಕಲನಕ್ಕೆ ಇನ್ನೂ ಯಾವುದೇ ಬರಹ ಸೇರಿಸಿಲ್ಲ.</div>'}
   </section>`;
+  window.DKReader?.collection(posts,el);
 }
 function shrCollection(id){
   const collection=findCollection(id),toast=document.getElementById('cst'+id),url=new URL(routePath('collection',id),location.origin).href;
@@ -1125,6 +1129,8 @@ async function aLogin(){
 async function aLogout(){
   adminAuth=false;qSubmissionQuizId=null;qSubmitted=false;qSavedResult=null;
   document.querySelectorAll('.article-backups').forEach(panel=>{panel.hidden=true;panel.replaceChildren()});
+  document.getElementById('subscriber-review').replaceChildren();
+  document.getElementById('mail-activity').replaceChildren();
   await window.signOutAdmin();Q=await window.getFirestoreActiveQuiz();go('home')
 }
 async function aTab(btn,tab){
@@ -1160,15 +1166,21 @@ function requestAdminMailer(action,extra={}){
       [['action','adminMailer:'+action],['token',token],['n',nonce],...Object.entries(extra)].forEach(([k,v])=>{const input=document.createElement('input');input.type='hidden';input.name=k;input.value=String(v);form.appendChild(input)});
       const finish=result=>{clearTimeout(timer);removeEventListener('message',onMessage);frame.remove();form.remove();resolve(result)};
       const onMessage=ev=>{if(!/^https:\/\/(?:script\.google\.com|(?:[a-z0-9-]+\.)?googleusercontent\.com)$/.test(ev.origin))return;const d=ev.data;if(d&&d.dkMailer===2&&d.nonce===nonce&&d.res&&typeof d.res.ok==='boolean')finish(d.res)};
-      addEventListener('message',onMessage);const timer=setTimeout(()=>finish({ok:false,error:'The mail service did not respond. Please retry.'}),30000);
+      addEventListener('message',onMessage);const timer=setTimeout(()=>finish({ok:false,error:action==='preview'
+        ? 'The preview timed out. Check again.'
+        : 'Delivery status is unknown. Check the latest status before sending again.'}),action==='send'?330000:60000);
       document.body.append(frame,form);form.submit();
     }catch(error){resolve({ok:false,error:error.message||'Could not connect to subscriber email.'})}
   });
 }
+let sendingBatch=false;
 async function loadAdminSubscriberMail(){
-  const host=document.getElementById('atab-subscriber-mail');if(!host)return;
+  if(sendingBatch)return;
+  const host=document.getElementById('subscriber-review');if(!host||!adminAuth)return;
+  mailActivity();
   host.innerHTML='<section class="admin-analytics"><h3>Subscriber email</h3><p class="analytics-help">Checking for a new email to review…</p></section>';
   const result=await requestAdminMailer('preview');
+  if(!adminAuth||sendingBatch)return;
   if(!result.ok){host.innerHTML=`<section class="admin-analytics"><h3>Subscriber email</h3><div class="analytics-empty">${esc(result.error||'Could not load the pending email.')}</div><button class="editbtn" onclick="loadAdminSubscriberMail()">Try again</button></section>`;return}
   if(!result.pending){host.innerHTML='<section class="admin-analytics"><h3>Subscriber email</h3><p class="analytics-help">No new subscriber emails are waiting for review.</p><button class="editbtn" onclick="loadAdminSubscriberMail()">Check again</button></section>';return}
   const batch=result.batch;
@@ -1179,9 +1191,18 @@ async function sendAdminMailerTest(){
   const result=await requestAdminMailer('test');alert(result.ok?'A test email was sent only to your signed-in owner email.':(result.error||'The test email could not be sent.'));
 }
 async function sendAdminMailerBatch(batchId,count,subject){
+  if(sendingBatch||!adminAuth)return;
+  if(!count){alert('No eligible subscribers remain.');return}
   if(!confirm(`Send “${subject}” to ${count} eligible subscribers? This cannot be undone.`))return;
+  sendingBatch=true;
+  document.getElementById('subscriber-review').innerHTML='<p role="status">Sending subscriber email… Keep this page open. This can take several minutes.</p>';
   const result=await requestAdminMailer('send',{batchId,expectedCount:count,confirmed:'yes'});
-  if(!result.ok){alert(result.error||'The subscriber email was not sent. Please refresh the preview.');if(result.refresh)loadAdminSubscriberMail();return}
+  sendingBatch=false;
+  if(!adminAuth)return;
+  mailActivity({subject,status:result.ok&&result.status
+    ? result.status+' · Sent '+result.sent+' · Remaining '+result.remaining
+    : 'Unconfirmed · '+(result.error||'No pending batch')});
+  if(!result.ok||result.pending===false){alert(result.error||'No pending email found. Refreshing status.');loadAdminSubscriberMail();return}
   alert(`Subscriber email status: ${result.status}\nSent: ${result.sent}\nStill waiting: ${result.remaining}`);loadAdminSubscriberMail();
 }
 
@@ -1204,6 +1225,7 @@ async function loadAdminAnalytics(){
     host.innerHTML=`<section class="admin-analytics"><div class="analytics-header"><div><h3>Website analytics</h3><p>See how many people visit and which pages they read.</p></div><label for="analytics-range">Date range</label><select id="analytics-range" onchange="analyticsDays=Number(this.value);loadAdminAnalytics()"><option value="7"${analyticsDays===7?' selected':''}>Last 7 days</option><option value="30"${analyticsDays===30?' selected':''}>Last 30 days</option><option value="90"${analyticsDays===90?' selected':''}>Last 90 days</option></select></div>
       <div class="analytics-stats"><article><span>Page views</span><strong>${views.length}</strong><small>in the selected period</small></article><article><span>Visitors</span><strong>${unique}</strong><small>estimated unique browsers</small></article><article><span>All-time views</span><strong>${allTime}</strong><small>since tracking began</small></article></div>
       <div class="analytics-grid"><section class="analytics-card"><h4>Daily page views</h4><p class="analytics-help">Last 7 days · taller bars mean more visits</p>${views.length?`<div class="analytics-chart" role="img" aria-label="Daily page views for the last 7 days"><div class="analytics-chart__meta"><span>Page views</span><span>Highest day: ${maxViews}</span></div><div class="analytics-chart__columns">${dailyHtml}</div></div>`:'<p class="analytics-empty">No visits recorded in this period yet.</p>'}</section><section class="analytics-card"><h4>Most viewed pages</h4><p class="analytics-help">Pages ranked by views in the selected period</p>${topHtml?`<table class="analytics-table"><thead><tr><th>Page</th><th>Views</th></tr></thead><tbody>${topHtml}</tbody></table>`:'<p class="analytics-empty">No page views recorded in this period yet.</p>'}</section></div></section>`;
+    host.querySelector('.admin-analytics').insertAdjacentHTML('beforeend',articleStats(views));
   }catch(error){console.error('Analytics load failed:',error);host.innerHTML='<section class="admin-analytics"><h3>Website analytics</h3><div class="analytics-empty">Analytics could not be loaded. Please refresh and try again.</div></section>'}
 }
 async function renderAdmin(){
@@ -1292,10 +1314,12 @@ async function toggleArticleBackups(id,type){
       row.dataset.backupId=backup.backupId;
       row.innerHTML=`<span>${esc(when)} · ${type?'':label+' · '}${esc(title)}</span>
         <div class="apost-acts">
-          <button type="button" class="editbtn">Restore</button>
+          <button type="button" class="editbtn compare-version">Compare</button>
+          <button type="button" class="editbtn restore-version">Restore</button>
           <button type="button" class="delbtn">Delete backup</button>
         </div>`;
-      row.querySelector('.editbtn').onclick=()=>restoreArticleBackup(backup);
+      row.querySelector('.compare-version').onclick=()=>previewVersion(backup,when);
+      row.querySelector('.restore-version').onclick=()=>restoreArticleBackup(backup);
       row.querySelector('.delbtn').onclick=()=>deleteArticleBackup(backup,`${label} · ${when}`);
       setBackupRowState(row,pendingBackupActions.get(backup.backupId));
       rows.append(row);
@@ -1317,7 +1341,7 @@ function backupRows(backupId){
 function setBackupRowState(row,action){
   row.querySelectorAll('button').forEach(button=>button.disabled=!!action);
   row.querySelector('.delbtn').textContent=action==='delete'?'Deleting…':'Delete backup';
-  row.querySelector('.editbtn').textContent=action==='restore'?'Restoring…':'Restore';
+  row.querySelector('.restore-version').textContent=action==='restore'?'Restoring…':'Restore';
 }
 function setBackupAction(backupId,action){
   if(action)pendingBackupActions.set(backupId,action);
