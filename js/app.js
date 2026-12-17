@@ -1122,7 +1122,11 @@ async function aLogin(){
     error.textContent=e.message||'Sign-in was not completed. Please try again.';
   }
 }
-async function aLogout(){adminAuth=false;qSubmissionQuizId=null;qSubmitted=false;qSavedResult=null;await window.signOutAdmin();Q=await window.getFirestoreActiveQuiz();go('home')}
+async function aLogout(){
+  adminAuth=false;qSubmissionQuizId=null;qSubmitted=false;qSavedResult=null;
+  document.querySelectorAll('.article-backups').forEach(panel=>{panel.hidden=true;panel.replaceChildren()});
+  await window.signOutAdmin();Q=await window.getFirestoreActiveQuiz();go('home')
+}
 async function aTab(btn,tab){
   document.querySelectorAll('.adtab').forEach(b=>b.classList.remove('on'));
   document.querySelectorAll('.adtabc').forEach(c=>c.classList.remove('on'));
@@ -1252,22 +1256,109 @@ async function delPost(id){
 }
 function askDelSandbox(id){const el=document.getElementById('sda'+id);if(!el)return;el.innerHTML=`<span style="font-size:.78rem;color:var(--il)">Delete test article?</span><button class="delbtn hot" onclick="delSandboxPost(${id})">Yes</button><button class="cancelbtn" style="padding:5px 10px;font-size:.8rem" onclick="renderAdSandboxPosts()">No</button>`}
 async function delSandboxPost(id){const post=SANDBOX_POSTS.find(x=>x.id===id);if(!post)return;try{await window.createFirestoreArticleBackup(post,'sandbox');await window.deleteFirestoreSandboxPost(post);SANDBOX_POSTS=SANDBOX_POSTS.filter(x=>x.id!==id);renderAdSandboxPosts()}catch(e){console.error('Sandbox article deletion failed:',e);alert('The sandbox article could not be deleted. Please try again.')}}
+function toggleAllArticleBackups(){return toggleArticleBackups()}
+
+const pendingBackupActions=new Map();
+function updateBackupHeading(panel){
+  const count=panel.querySelectorAll('.article-backups__row').length;
+  if(!count){
+    panel.innerHTML='<p>No saved versions. Backups are made before edits and deletions.</p>';
+    return;
+  }
+  panel.querySelector('strong').textContent=panel.id==='all-article-backups'
+    ? `Recent saved versions (${count} shown, up to 200)` : `Saved versions (${count})`;
+}
 async function toggleArticleBackups(id,type){
-  const panel=document.getElementById(`backups-${type}-${id}`);if(!panel)return;
-  if(!panel.hidden){panel.hidden=true;return}panel.hidden=false;panel.innerHTML='<p>Loading backups…</p>';
-  try{const backups=(await window.getFirestoreArticleBackups(id)).filter(item=>(item.articleType||'published')===type);window.articleBackupCache=window.articleBackupCache||{};backups.forEach(item=>window.articleBackupCache[item.backupId]=item);panel.innerHTML=backups.length?`<strong>Saved versions (${backups.length})</strong>${backups.map(item=>`<div class="article-backups__row"><span>${esc(item.createdAt?.toDate?item.createdAt.toDate().toLocaleString():'Date unavailable')} · ${esc(item.title||'Untitled')}</span><button class="editbtn" onclick="restoreArticleBackup('${esc(item.backupId)}')">Restore</button></div>`).join('')}`:'<p>No saved versions yet. Backups are made before edits and deletions.</p>'}
-  catch(error){console.error('Article backup load failed:',error);panel.innerHTML='<p>Backups could not be loaded. Please try again.</p>'}
+  const panel=document.getElementById(id==null?'all-article-backups':`backups-${type}-${id}`);
+  if(!panel||!adminAuth)return;
+  panel.hidden=!panel.hidden;
+  panel.replaceChildren();
+  if(panel.hidden)return;
+  const loading=document.createElement('p');
+  loading.textContent='Loading backups…';
+  panel.append(loading);
+  try{
+    const versions=await window.getFirestoreArticleBackups(id);
+    if(!panel.contains(loading)||!adminAuth)return;
+    const rows=document.createDocumentFragment();
+    for(const backup of versions){
+      const kind=backup.articleType||'published';
+      if(type&&kind!==type)continue;
+      const label=kind==='sandbox'?'Sandbox':'Published';
+      const when=backup.createdAt?.toDate?.().toLocaleString()||'Date unavailable';
+      const title=backup.title||'Untitled';
+      const row=document.createElement('div');
+      row.className='article-backups__row';
+      row.dataset.backupId=backup.backupId;
+      row.innerHTML=`<span>${esc(when)} · ${type?'':label+' · '}${esc(title)}</span>
+        <div class="apost-acts">
+          <button type="button" class="editbtn">Restore</button>
+          <button type="button" class="delbtn">Delete backup</button>
+        </div>`;
+      row.querySelector('.editbtn').onclick=()=>restoreArticleBackup(backup);
+      row.querySelector('.delbtn').onclick=()=>deleteArticleBackup(backup,`${label} · ${when}`);
+      setBackupRowState(row,pendingBackupActions.get(backup.backupId));
+      rows.append(row);
+    }
+    const heading=document.createElement('strong');
+    heading.setAttribute('aria-live','polite');
+    panel.replaceChildren(heading,rows);
+    updateBackupHeading(panel);
+  }catch(error){
+    console.error('Article backup load failed:',error);
+    if(panel.contains(loading))loading.textContent='Backups could not be loaded. Please try again.';
+  }
 }
-async function toggleAllArticleBackups(){
-  const panel=document.getElementById('all-article-backups');if(!panel)return;if(!panel.hidden){panel.hidden=true;return}panel.hidden=false;panel.innerHTML='<p>Loading backups…</p>';
-  try{const backups=await window.getFirestoreArticleBackups();window.articleBackupCache=window.articleBackupCache||{};backups.forEach(item=>window.articleBackupCache[item.backupId]=item);panel.innerHTML=backups.length?`<strong>Saved versions (up to 200)</strong>${backups.map(item=>`<div class="article-backups__row"><span>${esc(item.createdAt?.toDate?item.createdAt.toDate().toLocaleString():'Date unavailable')} · ${item.articleType==='sandbox'?'Sandbox':'Published'} · ${esc(item.title||'Untitled')}</span><button class="editbtn" onclick="restoreArticleBackup('${esc(item.backupId)}')">Restore</button></div>`).join('')}`:'<p>No backups yet. Backups are made before editing or deleting an article.</p>'}
-  catch(error){console.error('Article backup load failed:',error);panel.innerHTML='<p>Backups could not be loaded. Please try again.</p>'}
+
+// A saved version can be open in both the article list and Content Backups.
+function backupRows(backupId){
+  return [...document.querySelectorAll('.article-backups__row')].filter(row=>row.dataset.backupId===backupId);
 }
-async function restoreArticleBackup(backupId){
-  const backup=window.articleBackupCache?.[backupId];if(!backup)return;
+function setBackupRowState(row,action){
+  row.querySelectorAll('button').forEach(button=>button.disabled=!!action);
+  row.querySelector('.delbtn').textContent=action==='delete'?'Deleting…':'Delete backup';
+  row.querySelector('.editbtn').textContent=action==='restore'?'Restoring…':'Restore';
+}
+function setBackupAction(backupId,action){
+  if(action)pendingBackupActions.set(backupId,action);
+  else pendingBackupActions.delete(backupId);
+  backupRows(backupId).forEach(row=>setBackupRowState(row,action));
+}
+async function deleteArticleBackup(backup,details){
+  const {backupId,title}=backup;
+  if(!adminAuth||pendingBackupActions.has(backupId))return;
+  if(!confirm(`Permanently delete this backup of “${title||'Untitled'}”?\n${details}\n\nThis cannot be undone. The article and its other backups will stay unchanged.`))return;
+  setBackupAction(backupId,'delete');
+  try{
+    await window.deleteFirestoreArticleBackup(backupId);
+    for(const row of backupRows(backupId)){
+      const panel=row.parentElement;
+      row.remove();
+      updateBackupHeading(panel);
+    }
+  }catch(error){
+    console.error('Backup deletion failed:',error);
+    alert('The backup could not be deleted. Please try again.');
+  }finally{setBackupAction(backupId)}
+}
+async function restoreArticleBackup(backup){
+  const {backupId}=backup;
+  if(!adminAuth||pendingBackupActions.has(backupId))return;
   if(!confirm(`Restore “${backup.title||'Untitled'}” from this saved version? The current version will also be backed up.`))return;
-  try{const source=backup.articleType==='sandbox'?SANDBOX_POSTS:POSTS,current=source.find(item=>String(item.id)===String(backup.articleId));if(current)await window.createFirestoreArticleBackup(current,backup.articleType||'published');const restored=await window.restoreFirestoreArticleBackup(backup);const target=backup.articleType==='sandbox'?SANDBOX_POSTS:POSTS,index=target.findIndex(item=>String(item.id)===String(restored.id));if(index>=0)target[index]=restored;else target.unshift(restored);renderAdPosts();renderHome();alert('Saved version restored.')}
-  catch(error){console.error('Article restore failed:',error);alert('That version could not be restored. Please try again.')}
+  setBackupAction(backupId,'restore');
+  try{
+    const source=backup.articleType==='sandbox'?SANDBOX_POSTS:POSTS;
+    const current=source.find(item=>String(item.id)===String(backup.articleId));
+    if(current)await window.createFirestoreArticleBackup(current,backup.articleType||'published');
+    const restored=await window.restoreFirestoreArticleBackup(backup);
+    const target=backup.articleType==='sandbox'?SANDBOX_POSTS:POSTS;
+    const index=target.findIndex(item=>String(item.id)===String(restored.id));
+    if(index>=0)target[index]=restored;else target.unshift(restored);
+    renderAdPosts();renderHome();alert('Saved version restored.');
+  }catch(error){
+    console.error('Article restore failed:',error);
+    alert('That version could not be restored. Please try again.');
+  }finally{setBackupAction(backupId)}
 }
 function subsHtml(catKey,selSub){
   if(!catKey||!CATS[catKey])return'<option value="">— choose a main category first —</option>';

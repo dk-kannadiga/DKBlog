@@ -216,8 +216,16 @@ window.getFirestoreArticleBackups = async function (articleId) {
     ? query(collection(db, "articleBackups"), orderBy("createdAt", "desc"), limit(200))
     : query(collection(db, "articleBackups"), where("articleId", "==", String(articleId)));
   const snapshot = await getDocs(backupsQuery);
-  return snapshot.docs.map(item => ({ backupId: item.id, ...item.data() }))
+  return snapshot.docs.map(item => ({ ...item.data(), backupId: item.id }))
     .sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0));
+};
+window.deleteFirestoreArticleBackup = async function (backupId) {
+  await requireUser();
+  if (!owner) throw new Error("Owner authentication required.");
+  if (typeof backupId !== "string" || !backupId || backupId.includes("/")) {
+    throw new Error("Invalid backup ID.");
+  }
+  await deleteDoc(doc(db, "articleBackups", backupId));
 };
 window.restoreFirestoreArticleBackup = async function (backup) {
   await requireUser();
