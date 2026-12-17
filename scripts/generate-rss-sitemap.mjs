@@ -206,13 +206,27 @@ await Promise.all([
 console.log(`Generated rss.xml with ${Math.min(posts.length, FEED_LIMIT)} posts and sitemap.xml with ${posts.length} post URLs.`);
 // Static route documents expose previews to crawlers without extra database records.
 const shell=await readFile(join(ROOT,'index.html'),'utf8');
-const previewItems=[...posts.map(p=>({path:`post/${p.id}`,title:p.title,description:p.exc||p.body||p.html,image:p.coverImage})),...books.map(b=>({path:`library/book/${b.id}`,title:b.title,description:b.author})),...collections.map(c=>({path:`collection/${c.id}`,title:c.title,description:c.description,image:c.coverImage})),...quizzes.map(q=>({path:`quiz/${q.id}`,title:q.title,description:q.description})),...(activeQuiz?.id?[{path:`quiz/${activeQuiz.id}`,title:activeQuiz.title,description:activeQuiz.description}]:[])];
+const collectionImages=new Map(collections.map(c=>[String(c.id),c.coverImage]));
+async function articleImage(post){
+  const image=post.thumbnailImage||post.coverImage||collectionImages.get(String(post.collectionId));
+  if(!image?.startsWith('data:image/webp;base64,'))return image;
+  if(!/^[\w-]+$/.test(String(post.id)))return;
+  const bytes=Buffer.from(image.split(',')[1],'base64');
+  if(bytes.toString('ascii',0,4)!=='RIFF'||bytes.toString('ascii',8,12)!=='WEBP')return;
+  const {createHash}=await import('node:crypto');
+  const name='article-'+post.id+'-'+createHash('sha256').update(bytes).digest('hex').slice(0,12)+'.webp';
+  await mkdir(join(ROOT,'assets'),{recursive:true});
+  await writeFile(join(ROOT,'assets',name),bytes);
+  return '/assets/'+name;
+}
+const previewItems=[...posts.map(p=>({path:`post/${p.id}`,title:p.title,description:p.exc||p.body||p.html,post:p})),...books.map(b=>({path:`library/book/${b.id}`,title:b.title,description:b.author})),...collections.map(c=>({path:`collection/${c.id}`,title:c.title,description:c.description,image:c.coverImage})),...quizzes.map(q=>({path:`quiz/${q.id}`,title:q.title,description:q.description})),...(activeQuiz?.id?[{path:`quiz/${activeQuiz.id}`,title:activeQuiz.title,description:activeQuiz.description}]:[])];
 for(const item of previewItems){
   if(!/^(post|library\/book|collection|quiz)\/[\w-]+$/.test(item.path))continue;
   const title=xmlEscape(item.title||SITE_TITLE),description=xmlEscape(String(item.description||'ಡೀಕೆಯ ಬರಹಗಳು').replace(/<[^>]*>/g,' ').slice(0,220)),url=`${SITE_URL}/${item.path}`;
   const metadata={'og:title':title,'og:description':description,'og:url':url,'twitter:title':title,'twitter:description':description};
   if(item.path.startsWith('post/')){
     metadata['og:type']='article';
+    item.image=await articleImage(item.post);
   }
   if(item.image){try{const image=new URL(item.image,SITE_URL);if(image.protocol==='https:'&&!image.username&&!image.password)metadata['og:image']=metadata['twitter:image']=xmlEscape(image.href)}catch{/* Keep the site preview image. */}}
   let html=shell.replace(/<title>[\s\S]*?<\/title>/,()=>`<title>${title}</title>`).replace(/(<meta (?:property|name)="([^"]+)" content=")[^"]*/g,(match,prefix,key)=>Object.hasOwn(metadata,key)?prefix+metadata[key]:match);

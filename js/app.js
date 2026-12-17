@@ -264,9 +264,9 @@ function safePostHtml(html){
   return template.innerHTML;
 }
 function postContent(p){
-  const cover=safeContentUrl(p.coverImage);
-  const coverHtml=cover?`<img class="post-cover" src="${cover}" alt="" onerror="this.remove()">`:'';
-  return p.html?coverHtml+markdownTablesInHtml(p.html):safePostHtml(markdownTextToHtml(p.body||''))
+  const cover=ArticleImages.source(p.coverImage);
+  const coverHtml=cover?`<img class="post-cover" style="display:block;width:100%;height:auto" src="${esc(cover)}" alt="" onerror="this.remove()">`:'';
+  return coverHtml+(p.html?markdownTablesInHtml(p.html):safePostHtml(markdownTextToHtml(p.body||'')))
 }
 function markdownTablesInHtml(html){
   const clean=safePostHtml(html);
@@ -479,7 +479,7 @@ function renderHome(){
     return;
   }
   g.innerHTML=shown.map(p=>`<div class="card" onclick="go('post',${p.id})">
-    ${postTags(p)}
+    ${ArticleImages.thumbnail(p)}${postTags(p)}
     <h2>${esc(p.title)}</h2><p class="exc">${esc(p.exc||autoExc(p.body))}</p>
     <div class="cf"><span>${p.date}</span><span>♥ ${likes[p.id]||0}</span></div>
   </div>`).join('')+(moreAvailable?`<div class="loadmore"><button class="loadmore-btn" onclick="loadMorePosts()"${homeLoadingMore?' disabled':''}>${homeLoadingMore?'ಹಳೆಯ ಬರಹಗಳನ್ನು ತರಲಾಗುತ್ತಿದೆ...':'ಹಳೆಯ ಬರಹಗಳನ್ನು ತೋರಿಸಿ'}</button></div>`:'')
@@ -664,7 +664,7 @@ async function renderCollection(id){
   el.innerHTML=`<section class="collection-view">
     <div class="collection-view__head">${collectionCover(collection)}<div>${collection.category?`<span class="tsub">${esc(collection.category)}</span>`:''}<h1>${esc(collection.title)}</h1><p>${esc(collection.description||'ಡೀಕೆಯ ಬರಹಗಳ ಒಂದು ಸಂಕಲನ.')}</p></div></div>
     <div class="pactions"><button class="sbtn" onclick="shrCollection(${collection.id})">↗ ಸಂಕಲನ ಹಂಚಿಕೊಳ್ಳಿ</button><span class="stoast" id="cst${collection.id}">ಕೊಂಡಿಯನ್ನು ನಕಲಿಸಲಾಗಿದೆ!</span></div>
-    ${posts.length?`<div class="collection-post-list">${posts.map((post,index)=>`<article class="collection-post" onclick="go('post',${post.id})"><span class="collection-post__number">${index+1}</span><div><h2>${esc(post.title)}</h2><p>${esc(post.exc||autoExc(post.body))}</p><small>${esc(post.date)} · ${esc(post.cat)}</small></div><span aria-hidden="true">→</span></article>`).join('')}</div>`:'<div class="empty">ಈ ಸಂಕಲನಕ್ಕೆ ಇನ್ನೂ ಯಾವುದೇ ಬರಹ ಸೇರಿಸಿಲ್ಲ.</div>'}
+    ${posts.length?`<div class="collection-post-list">${posts.map((post,index)=>`<article class="collection-post" onclick="go('post',${post.id})"><span class="collection-post__number">${index+1}</span><div style="min-width:0">${ArticleImages.thumbnail(post)}<h2>${esc(post.title)}</h2><p>${esc(post.exc||autoExc(post.body))}</p><small>${esc(post.date)} · ${esc(post.cat)}</small></div><span aria-hidden="true">→</span></article>`).join('')}</div>`:'<div class="empty">ಈ ಸಂಕಲನಕ್ಕೆ ಇನ್ನೂ ಯಾವುದೇ ಬರಹ ಸೇರಿಸಿಲ್ಲ.</div>'}
   </section>`;
   window.DKReader?.collection(posts,el);
 }
@@ -1560,7 +1560,7 @@ let articleDraftBeforeUnloadAttached=false;
 function articleDraftKey(){return`dkblog:article-draft:v1:${sandboxMode?'sandbox':'post'}:${editId||'new'}`}
 function articleDraftStatus(message){const status=document.getElementById('article-draft-status');if(status)status.textContent=message}
 function articleDraftData(){
-  return{savedAt:Date.now(),publishAt:document.getElementById('publish-at')?.value,title:document.getElementById('f-t')?.value||'',language:document.getElementById('f-l')?.value||'ಕನ್ನಡ',date:document.getElementById('f-d')?.value||'',category:document.getElementById('f-c')?.value||'',subcategory:document.getElementById('f-sc')?.value||'',collection:document.getElementById('f-col')?.value||'',collectionOrder:document.getElementById('f-co')?.value||'',excerpt:document.getElementById('f-e')?.value||'',html:richEditor()?.innerHTML||''}
+  return{...ArticleImages.read(),savedAt:Date.now(),publishAt:document.getElementById('publish-at')?.value,title:document.getElementById('f-t')?.value||'',language:document.getElementById('f-l')?.value||'ಕನ್ನಡ',date:document.getElementById('f-d')?.value||'',category:document.getElementById('f-c')?.value||'',subcategory:document.getElementById('f-sc')?.value||'',collection:document.getElementById('f-col')?.value||'',collectionOrder:document.getElementById('f-co')?.value||'',excerpt:document.getElementById('f-e')?.value||'',html:richEditor()?.innerHTML||''}
 }
 function saveArticleDraft(){
   if(!document.getElementById('f-b'))return;
@@ -1587,7 +1587,7 @@ function restoreArticleDraft(){
   const set=(id,value)=>{const field=document.getElementById(id);if(field&&value!==undefined)field.value=value};
   set('publish-at',draft.publishAt);if(draft.publishAt&&document.getElementById('publish-at'))document.getElementById('save-writing').textContent='Schedule';
   set('f-t',draft.title);set('f-l',draft.language);set('f-d',draft.date);set('f-c',draft.category);
-  updateSubs(draft.category||'');set('f-sc',draft.subcategory);set('f-col',draft.collection);set('f-co',draft.collectionOrder);set('f-e',draft.excerpt);
+  ArticleImages.restore(draft);updateSubs(draft.category||'');set('f-sc',draft.subcategory);set('f-col',draft.collection);set('f-co',draft.collectionOrder);set('f-e',draft.excerpt);
   const editor=richEditor();if(editor)editor.innerHTML=safePostHtml(String(draft.html||''));
   collapseRepeatedBlankBlocks(editor);convertMarkdownTablesInEditor(editor);updateRichEditorStats();
   articleDraftStatus('Recovered draft · autosave is on');
@@ -1597,7 +1597,7 @@ function previewArticle(){
   const dialog=document.getElementById('article-preview-dialog')||document.createElement('dialog');
   dialog.id='article-preview-dialog';dialog.className='article-preview-dialog';
   const title=document.getElementById('f-t')?.value.trim()||'Untitled article',date=document.getElementById('f-d')?.value.trim()||todayStr(),category=document.getElementById('f-c')?.selectedOptions[0]?.textContent||'';
-  const html=richEditorHtml(),existing=(sandboxMode?SANDBOX_POSTS:POSTS).find(post=>String(post.id)===String(editId)),previewPost={...(existing||{}),html,body:richEditorText()},content=postContent(previewPost)||'<p><em>Your article body is empty.</em></p>';
+  const html=richEditorHtml(),existing=(sandboxMode?SANDBOX_POSTS:POSTS).find(post=>String(post.id)===String(editId)),previewPost={...(existing||{}),...ArticleImages.read(),html,body:richEditorText()},content=postContent(previewPost)||'<p><em>Your article body is empty.</em></p>';
   dialog.innerHTML=`<div class="article-preview-dialog__head"><div><span>Reader preview · not published</span><h2>${esc(title)}</h2><p>${esc(category)} · ${esc(date)}</p></div><button type="button" class="cancelbtn" onclick="document.getElementById('article-preview-dialog').close()">Close preview</button></div><div class="article-preview-dialog__body pbody richbody">${content}</div>`;
   if(!dialog.isConnected)document.body.appendChild(dialog);
   if(!dialog.open)dialog.showModal();
@@ -1623,6 +1623,7 @@ function buildFormHtml(){
       <div class="frow"><label>Collection <span style="font-weight:400;color:var(--gd)">(optional)</span></label><select id="f-col">${collectionOpts(p?.collectionId)}</select></div>
       <div class="frow"><label>Collection order <span style="font-weight:400;color:var(--gd)">(optional)</span></label><input type="number" id="f-co" min="1" step="1" placeholder="e.g. 1"></div>
     </div>
+    ${ArticleImages.form()}
     <div class="frow"><label>Excerpt <span style="font-weight:400;color:var(--gd)">(optional)</span></label><textarea id="f-e" rows="2" placeholder="Auto-generated if blank"></textarea></div>
     <p class="import-note">Format with the toolbar, then preview the reader view before saving. An unfinished draft is autosaved in this browser and can be restored when you reopen the article.</p>
     <div class="frow"><label>Body</label>
@@ -1664,11 +1665,11 @@ function startEdit(id){
   sandboxMode=false;editId=id;const p=POSTS.find(x=>x.id===id);if(!p)return;
   document.getElementById('afw').innerHTML=buildFormHtml();
   document.getElementById('f-t').value=p.title;document.getElementById('f-d').value=p.date;
-  document.getElementById('f-e').value=p.exc||'';setRichEditorContent(p);document.getElementById('f-co').value=Number(p.collectionOrder)>0?p.collectionOrder:'';
+  document.getElementById('f-e').value=p.exc||'';ArticleImages.restore(p);setRichEditorContent(p);document.getElementById('f-co').value=Number(p.collectionOrder)>0?p.collectionOrder:'';
   initArticleDraftAutosave();restoreArticleDraft();
   document.getElementById('afw').scrollIntoView({behavior:'smooth',block:'start'})
 }
-function startEditSandbox(id){sandboxMode=true;editId=id;const p=SANDBOX_POSTS.find(x=>x.id===id);if(!p)return;document.getElementById('afw').innerHTML=buildFormHtml();document.getElementById('f-t').value=p.title;document.getElementById('f-d').value=p.date||todayStr();document.getElementById('f-e').value=p.exc||'';setRichEditorContent(p);document.getElementById('f-co').value='';initArticleDraftAutosave();restoreArticleDraft();document.getElementById('afw').scrollIntoView({behavior:'smooth',block:'start'})}
+function startEditSandbox(id){sandboxMode=true;editId=id;const p=SANDBOX_POSTS.find(x=>x.id===id);if(!p)return;document.getElementById('afw').innerHTML=buildFormHtml();document.getElementById('f-t').value=p.title;document.getElementById('f-d').value=p.date||todayStr();document.getElementById('f-e').value=p.exc||'';ArticleImages.restore(p);setRichEditorContent(p);document.getElementById('f-co').value='';initArticleDraftAutosave();restoreArticleDraft();document.getElementById('afw').scrollIntoView({behavior:'smooth',block:'start'})}
 function cancelForm(keepDraft=true){if(keepDraft)saveArticleDraft();clearTimeout(articleDraftTimer);document.getElementById('afw').innerHTML='';editId=null;sandboxMode=false}
 async function savePost(){
   const title=document.getElementById('f-t').value.trim(),langV=document.getElementById('f-l').value;
@@ -1677,7 +1678,8 @@ async function savePost(){
   const html=richEditorHtml(),body=richEditorText(),collectionId=document.getElementById('f-col').value,collectionOrder=Number.parseInt(document.getElementById('f-co').value,10);
   if(!title||!catKey||!body){alert('Title, Category, and Body are required.');return}
   const sourcePosts=sandboxMode?SANDBOX_POSTS:POSTS,previous=editId?sourcePosts.find(x=>x.id===editId):null;
-  const post={...(previous||{}),id:editId||Date.now(),title,lang:langV,lc:LC[langV]||'kn',cat:CATS[catKey].label,cc:catKey,subcat:subcat||'',collectionId:sandboxMode?'':collectionId,collectionOrder:sandboxMode?null:(collectionId&&Number.isInteger(collectionOrder)&&collectionOrder>0?collectionOrder:null),date:date||todayStr(),exc:exc||autoExc(body),body,html};
+  if(!ArticleImages.valid())return;
+  const post={...(previous||{}),...ArticleImages.read(),id:editId||Date.now(),title,lang:langV,lc:LC[langV]||'kn',cat:CATS[catKey].label,cc:catKey,subcat:subcat||'',collectionId:sandboxMode?'':collectionId,collectionOrder:sandboxMode?null:(collectionId&&Number.isInteger(collectionOrder)&&collectionOrder>0?collectionOrder:null),date:date||todayStr(),exc:exc||autoExc(body),body,html};
   const savingSandbox=sandboxMode;
   try{
     if(new Blob([JSON.stringify(post)]).size>900000){alert('Article too large. Remove an image or insert it by link.');return}

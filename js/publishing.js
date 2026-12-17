@@ -198,5 +198,5 @@ const Publishing=(()=>{
       finally{input.disabled=false;input.value=''}
     };
   }
-  return {queue,schedule,images};
+  return {queue,schedule,images,compress};
 })();
