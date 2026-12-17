@@ -1,3 +1,3 @@
-import "./firestore-data.js?v=writing-tools-1";
+import "./firestore-data.js?v=publishing-1";
 
 window.resolveFirebaseReady();

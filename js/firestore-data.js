@@ -204,7 +204,7 @@ window.deleteFirestorePost = async function (post) {
 window.exportWritings = async function () {
   await requireUser();
   if (!owner) throw new Error("Owner authentication required.");
-  const names = ["posts", "sandboxPosts", "collections", "articleBackups"];
+  const names = ["posts", "sandboxPosts", "collections", "articleBackups", "scheduledPosts", "editorImages"];
   const records = await Promise.all(names.map(async name => {
     const snapshot = await getDocsFromServer(collection(db, name));
     return [name, snapshot.docs.map(item => ({ id: item.id, data: item.data() }))];
@@ -212,23 +212,59 @@ window.exportWritings = async function () {
   return { exportedAt: new Date().toISOString(), ...Object.fromEntries(records),
     categories: await window.getFirestoreCategories(), collectionCategories: await window.getCollectionCategories() };
 };
-window.createFirestoreArticleBackup = async function (post, articleType = "published") {
+async function ownerCollection(name) {
+  await requireUser();
+  if (!owner) throw new Error("Owner authentication required.");
+  return collection(db, name);
+}
+window.scheduleWriting = async (article, date) => {
+  const ref = doc(await ownerCollection("scheduledPosts"), String(article.id));
+  const publishAt = Timestamp.fromDate(date);
+  await setDoc(ref, { article: {...article, updatedAt:publishAt, releaseId:crypto.randomUUID()}, publishAt });
+};
+window.scheduledWritings = async () => {
+  const rows = await getDocsFromServer(query(await ownerCollection("scheduledPosts"), orderBy("publishAt")));
+  return rows.docs.map(row => row.data());
+};
+window.withdrawWriting = async id => {
+  const src = doc(await ownerCollection("scheduledPosts"), String(id));
+  const dest = doc(db,"sandboxPosts",String(id));
+  await runTransaction(db, async tx => {
+    const draft = await tx.get(src);
+    if (!draft.exists() || (await tx.get(dest)).exists()) throw Error("Draft no longer available");
+    tx.set(dest, {...draft.data().article, updatedAt:serverTimestamp()});
+    tx.delete(src);
+  });
+};
+window.listEditorImages = async () => {
+  const rows = await getDocsFromServer(await ownerCollection("editorImages"));
+  return rows.docs.map(row => ({...row.data(), id:row.id}));
+};
+window.saveEditorImage = async (src, name) =>
+  addDoc(await ownerCollection("editorImages"), {src, name, createdAt:serverTimestamp()});
+window.removeEditorImage = async id => deleteDoc(doc(await ownerCollection("editorImages"), id));
+window.pinBackup = async (id, pinned) => updateDoc(doc(await ownerCollection("articleBackups"), id), {pinned});
+window.createFirestoreArticleBackup = async function (post, articleType = "published", deleted = false) {
   await requireUser();
   if (!owner) throw new Error("Owner authentication required.");
   const { firestoreId, updatedAt, ...article } = post;
   await addDoc(collection(db, "articleBackups"), {
-    articleId: String(post.id), articleType, title: String(post.title || "Untitled"), article,
+    articleId: String(post.id), articleType, title: String(post.title || "Untitled"), article, deleted,
+    sourceId: firestoreId || String(post.id),
     createdAt: serverTimestamp(),
   });
 };
-window.getFirestoreArticleBackups = async function (articleId) {
+window.getFirestoreArticleBackups = async function (articleId, trash = false) {
   await requireUser();
   if (!owner) throw new Error("Owner authentication required.");
-  const backupsQuery = articleId == null
+  const backupsQuery = trash
+    ? query(collection(db, "articleBackups"), where("createdAt", ">=", Timestamp.fromMillis(Date.now()-30*86400000)))
+    : articleId == null
     ? query(collection(db, "articleBackups"), orderBy("createdAt", "desc"), limit(200))
     : query(collection(db, "articleBackups"), where("articleId", "==", String(articleId)));
   const snapshot = await getDocs(backupsQuery);
   return snapshot.docs.map(item => ({ ...item.data(), backupId: item.id }))
+    .filter(item => !trash || item.deleted)
     .sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0));
 };
 window.deleteFirestoreArticleBackup = async function (backupId) {
@@ -246,8 +282,9 @@ window.restoreFirestoreArticleBackup = async function (backup) {
   if (!article || String(article.id) !== String(backup.articleId)) throw new Error("This backup is invalid.");
   const collectionName = backup.articleType === "sandbox" ? "sandboxPosts" : "posts";
   const { firestoreId, updatedAt, ...data } = article;
-  await setDoc(doc(db, collectionName, firestoreId || String(data.id)), { ...data, updatedAt: serverTimestamp() }, { merge: true });
-  return { ...data, firestoreId: firestoreId || String(data.id) };
+  const target = backup.sourceId || firestoreId || String(data.id);
+  await setDoc(doc(db, collectionName, target), { ...data, updatedAt: serverTimestamp() }, { merge: true });
+  return { ...data, firestoreId: target };
 };
 
 window.getFirestoreSandboxPosts = async function () {

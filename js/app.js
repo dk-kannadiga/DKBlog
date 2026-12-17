@@ -245,7 +245,8 @@ function safePostHtml(html){
     if(blocked.has(tag)){el.remove();continue}
     if(!allowed.has(tag)){el.replaceWith(...Array.from(el.childNodes));continue}
     const href=tag==='a'?safeContentUrl(el.getAttribute('href')):'';
-    const src=tag==='img'?safeContentUrl(el.getAttribute('src')):'';
+    const imageSrc=tag==='img'?el.getAttribute('src')||'':'';
+    const src=imageSrc.length<165000&&/^data:image\/webp;base64,[A-Za-z0-9+/]+=*$/.test(imageSrc)?imageSrc:safeContentUrl(imageSrc);
     const alt=tag==='img'?(el.getAttribute('alt')||''):'';
     const className=el.getAttribute('class')||'';
     const sizeClass=tag==='span'&&['rt-size-small','rt-size-large'].includes(className)?className:'';
@@ -589,11 +590,12 @@ async function renderIdx(){
   el.innerHTML=Object.keys(CATS).map(k=>{
     const ps=POSTS.filter(p=>p.cc===k);if(!ps.length)return'';
     return`<div class="icat"><h3>${ICONS[k]||'✦'} ${esc(CATS[k].label)}</h3><div class="ilist">${ps.map(p=>`
-      <div class="ii" onclick="go('post',${p.id})">
+      <div class="ii" data-post="${esc(p.id)}" onclick="go('post',${p.id})">
         <span class="iititle">${esc(p.title)}</span>
         ${p.subcat?`<span class="tsub" style="font-size:.7rem">${esc(p.subcat)}</span>`:''}
         <span class="iimeta">${p.date}</span>
       </div>`).join('')}</div></div>`}).join('')
+  window.DKReader?.filters();
 }
 
 function collectionReadingNav(post){
@@ -1229,6 +1231,7 @@ async function loadAdminAnalytics(){
   }catch(error){console.error('Analytics load failed:',error);host.innerHTML='<section class="admin-analytics"><h3>Website analytics</h3><div class="analytics-empty">Analytics could not be loaded. Please refresh and try again.</div></section>'}
 }
 async function renderAdmin(){
+  Publishing.queue();
   document.querySelectorAll('.adtab').forEach((b,i)=>b.classList.toggle('on',i===0));
   document.querySelectorAll('.adtabc').forEach((c,i)=>c.classList.toggle('on',i===0));
   document.getElementById('afw').innerHTML='';document.getElementById('cfw').innerHTML='';document.getElementById('libfw').innerHTML='';editId=null;sandboxMode=false;collectionEditId=null;bookEditId=null;
@@ -1273,17 +1276,19 @@ function askDel(id){
 }
 async function delPost(id){
   const post=POSTS.find(x=>x.id===id);if(!post)return;
-  try{await window.createFirestoreArticleBackup(post,'published');await window.deleteFirestorePost(post);POSTS=POSTS.filter(x=>x.id!==id);renderAdPosts()}
+  try{await window.createFirestoreArticleBackup(post,'published',true);await window.deleteFirestorePost(post);POSTS=POSTS.filter(x=>x.id!==id);renderAdPosts()}
   catch(e){console.error('Post deletion failed:',e);alert('The post could not be deleted. Please try again.')}
 }
 function askDelSandbox(id){const el=document.getElementById('sda'+id);if(!el)return;el.innerHTML=`<span style="font-size:.78rem;color:var(--il)">Delete test article?</span><button class="delbtn hot" onclick="delSandboxPost(${id})">Yes</button><button class="cancelbtn" style="padding:5px 10px;font-size:.8rem" onclick="renderAdSandboxPosts()">No</button>`}
-async function delSandboxPost(id){const post=SANDBOX_POSTS.find(x=>x.id===id);if(!post)return;try{await window.createFirestoreArticleBackup(post,'sandbox');await window.deleteFirestoreSandboxPost(post);SANDBOX_POSTS=SANDBOX_POSTS.filter(x=>x.id!==id);renderAdSandboxPosts()}catch(e){console.error('Sandbox article deletion failed:',e);alert('The sandbox article could not be deleted. Please try again.')}}
+async function delSandboxPost(id){const post=SANDBOX_POSTS.find(x=>x.id===id);if(!post)return;try{await window.createFirestoreArticleBackup(post,'sandbox',true);await window.deleteFirestoreSandboxPost(post);SANDBOX_POSTS=SANDBOX_POSTS.filter(x=>x.id!==id);renderAdSandboxPosts()}catch(e){console.error('Sandbox article deletion failed:',e);alert('The sandbox article could not be deleted. Please try again.')}}
 function toggleAllArticleBackups(){return toggleArticleBackups()}
 
 const pendingBackupActions=new Map();
 function updateBackupHeading(panel){
   const count=panel.querySelectorAll('.article-backups__row').length;
+  foldOldVersions(panel);
   if(!count){
+    if(panel.id==='trash-versions'){panel.innerHTML='<p>No recent deletions recorded.</p>';return}
     panel.innerHTML='<p>No saved versions. Backups are made before edits and deletions.</p>';
     return;
   }
@@ -1291,7 +1296,7 @@ function updateBackupHeading(panel){
     ? `Recent saved versions (${count} shown, up to 200)` : `Saved versions (${count})`;
 }
 async function toggleArticleBackups(id,type){
-  const panel=document.getElementById(id==null?'all-article-backups':`backups-${type}-${id}`);
+  const panel=document.getElementById(type==='trash'?'trash-versions':id==null?'all-article-backups':`backups-${type}-${id}`);
   if(!panel||!adminAuth)return;
   panel.hidden=!panel.hidden;
   panel.replaceChildren();
@@ -1300,24 +1305,29 @@ async function toggleArticleBackups(id,type){
   loading.textContent='Loading backups…';
   panel.append(loading);
   try{
-    const versions=await window.getFirestoreArticleBackups(id);
+    const versions=await window.getFirestoreArticleBackups(id,type==='trash');
     if(!panel.contains(loading)||!adminAuth)return;
     const rows=document.createDocumentFragment();
     for(const backup of versions){
       const kind=backup.articleType||'published';
-      if(type&&kind!==type)continue;
+      if(type==='trash'){
+        const current=kind==='sandbox'?SANDBOX_POSTS:POSTS;
+        if(current.some(p=>String(p.id)===String(backup.articleId)))continue;
+      }else if(type&&kind!==type)continue;
       const label=kind==='sandbox'?'Sandbox':'Published';
       const when=backup.createdAt?.toDate?.().toLocaleString()||'Date unavailable';
       const title=backup.title||'Untitled';
       const row=document.createElement('div');
       row.className='article-backups__row';
       row.dataset.backupId=backup.backupId;
-      row.innerHTML=`<span>${esc(when)} · ${type?'':label+' · '}${esc(title)}</span>
+      row.innerHTML=`<span>${esc(when)} · ${type&&type!=='trash'?'':label+' · '}${esc(title)}</span>
         <div class="apost-acts">
+          <button type="button" class="editbtn pin-version"></button>
           <button type="button" class="editbtn compare-version">Compare</button>
           <button type="button" class="editbtn restore-version">Restore</button>
           <button type="button" class="delbtn">Delete backup</button>
         </div>`;
+      bindPin(row,backup);
       row.querySelector('.compare-version').onclick=()=>previewVersion(backup,when);
       row.querySelector('.restore-version').onclick=()=>restoreArticleBackup(backup);
       row.querySelector('.delbtn').onclick=()=>deleteArticleBackup(backup,`${label} · ${when}`);
@@ -1378,6 +1388,7 @@ async function restoreArticleBackup(backup){
     const target=backup.articleType==='sandbox'?SANDBOX_POSTS:POSTS;
     const index=target.findIndex(item=>String(item.id)===String(restored.id));
     if(index>=0)target[index]=restored;else target.unshift(restored);
+    document.getElementById('trash-versions').hidden=true;
     renderAdPosts();renderHome();alert('Saved version restored.');
   }catch(error){
     console.error('Article restore failed:',error);
@@ -1404,7 +1415,7 @@ function restoreRichSelection(){
   const editor=richEditor(),selection=window.getSelection();
   if(!editor)return false;
   editor.focus();
-  if(!richSelection||!selection)return true;
+  if(!richSelection||!selection||!editor.contains(richSelection.commonAncestorContainer))return true;
   selection.removeAllRanges();selection.addRange(richSelection);
   return true;
 }
@@ -1456,12 +1467,6 @@ function richLink(){
   const href=safeContentUrl(entered.trim());
   if(!href){alert('Please enter a valid http or https link.');return}
   richCommand('createLink',href);
-}
-function richImage(){
-  const entered=window.prompt('Paste an image link (https://...)');if(entered===null)return;
-  const src=safeContentUrl(entered.trim());
-  if(!src){alert('Please enter a valid http or https image link.');return}
-  richCommand('insertImage',src);
 }
 function richTable(){
   const rowInput=window.prompt('How many body rows?', '3');if(rowInput===null)return;
@@ -1555,7 +1560,7 @@ let articleDraftBeforeUnloadAttached=false;
 function articleDraftKey(){return`dkblog:article-draft:v1:${sandboxMode?'sandbox':'post'}:${editId||'new'}`}
 function articleDraftStatus(message){const status=document.getElementById('article-draft-status');if(status)status.textContent=message}
 function articleDraftData(){
-  return{savedAt:Date.now(),title:document.getElementById('f-t')?.value||'',language:document.getElementById('f-l')?.value||'ಕನ್ನಡ',date:document.getElementById('f-d')?.value||'',category:document.getElementById('f-c')?.value||'',subcategory:document.getElementById('f-sc')?.value||'',collection:document.getElementById('f-col')?.value||'',collectionOrder:document.getElementById('f-co')?.value||'',excerpt:document.getElementById('f-e')?.value||'',html:richEditor()?.innerHTML||''}
+  return{savedAt:Date.now(),publishAt:document.getElementById('publish-at')?.value,title:document.getElementById('f-t')?.value||'',language:document.getElementById('f-l')?.value||'ಕನ್ನಡ',date:document.getElementById('f-d')?.value||'',category:document.getElementById('f-c')?.value||'',subcategory:document.getElementById('f-sc')?.value||'',collection:document.getElementById('f-col')?.value||'',collectionOrder:document.getElementById('f-co')?.value||'',excerpt:document.getElementById('f-e')?.value||'',html:richEditor()?.innerHTML||''}
 }
 function saveArticleDraft(){
   if(!document.getElementById('f-b'))return;
@@ -1580,6 +1585,7 @@ function restoreArticleDraft(){
     return;
   }
   const set=(id,value)=>{const field=document.getElementById(id);if(field&&value!==undefined)field.value=value};
+  set('publish-at',draft.publishAt);if(draft.publishAt&&document.getElementById('publish-at'))document.getElementById('save-writing').textContent='Schedule';
   set('f-t',draft.title);set('f-l',draft.language);set('f-d',draft.date);set('f-c',draft.category);
   updateSubs(draft.category||'');set('f-sc',draft.subcategory);set('f-col',draft.collection);set('f-co',draft.collectionOrder);set('f-e',draft.excerpt);
   const editor=richEditor();if(editor)editor.innerHTML=safePostHtml(String(draft.html||''));
@@ -1638,7 +1644,7 @@ function buildFormHtml(){
             <button type="button" onmousedown="event.preventDefault()" onclick="richCommand('insertUnorderedList')" title="Bulleted list">• List</button><button type="button" onmousedown="event.preventDefault()" onclick="richCommand('insertOrderedList')" title="Numbered list">1. List</button><button type="button" onmousedown="event.preventDefault()" onclick="richCommand('outdent')" title="Decrease indentation">⇤</button><button type="button" onmousedown="event.preventDefault()" onclick="richCommand('indent')" title="Increase indentation">⇥</button><button type="button" onmousedown="event.preventDefault()" onclick="richCommand('formatBlock','blockquote')" title="Quote">❝</button><button type="button" onmousedown="event.preventDefault()" onclick="richCommand('formatBlock','pre')" title="Code block">&lt;/&gt;</button>
           </div>
           <div class="rich-toolbar__group" aria-label="Insert content">
-            <button type="button" onmousedown="event.preventDefault()" onclick="richLink()" title="Add link">🔗 Link</button><button type="button" onmousedown="event.preventDefault()" onclick="richCommand('unlink')" title="Remove link">Unlink</button><button type="button" onmousedown="event.preventDefault()" onclick="richImage()" title="Add image from a link">🖼 Image</button><button type="button" onmousedown="event.preventDefault()" onclick="richTable()" title="Insert a table">▦ Table</button><button type="button" onmousedown="event.preventDefault()" onclick="richInsertRule()" title="Insert a divider">―</button>
+            <button type="button" onmousedown="event.preventDefault()" onclick="richLink()" title="Add link">🔗 Link</button><button type="button" onmousedown="event.preventDefault()" onclick="richCommand('unlink')" title="Remove link">Unlink</button><button type="button" onmousedown="event.preventDefault()" onclick="Publishing.images()" title="Upload, reuse or link an image">🖼 Image</button><button type="button" onmousedown="event.preventDefault()" onclick="richTable()" title="Insert a table">▦ Table</button><button type="button" onmousedown="event.preventDefault()" onclick="richInsertRule()" title="Insert a divider">―</button>
           </div>
           <div class="rich-toolbar__group" aria-label="Preview and cleanup"><button type="button" onmousedown="event.preventDefault()" onclick="richClearFormatting()" title="Clear selected formatting">Tx Clear</button><button type="button" onclick="previewArticle()" title="Preview as a reader">👁 Preview</button></div>
           <span id="article-draft-status" class="rich-toolbar__autosave">Autosave is on for this device</span>
@@ -1648,7 +1654,8 @@ function buildFormHtml(){
       </div>
       <p class="rich-editor__hint">For a header row, put it first, then a divider. For a header column, mark the first divider cell <code>:row-header:</code> (for example, <code>| :row-header: | --- | --- |</code>), then put the data rows below. For a plain grid, start with a regular divider row.</p>
     </div>
-    <div class="fbts"><button class="savebtn" onclick="savePost()">💾 Save</button><button type="button" class="cancelbtn" onclick="cancelForm()">Cancel</button></div>
+    ${!sandboxMode&&!editId?'<div class="frow"><label for="publish-at">Schedule publication (optional, India time)</label><input type="datetime-local" id="publish-at" onchange="document.getElementById(\'save-writing\').textContent=this.value?\'Schedule\':\'Save\'"><small>Leave blank to publish now. Scheduled posts go live on the next check, normally every 15 minutes.</small></div>':''}
+    <div class="fbts"><button class="savebtn" id="save-writing" onclick="savePost()">💾 Save</button><button type="button" class="cancelbtn" onclick="cancelForm()">Cancel</button></div>
   </div>`
 }
 function startAdd(){sandboxMode=false;editId=null;document.getElementById('afw').innerHTML=buildFormHtml();document.getElementById('f-d').value=todayStr();initArticleDraftAutosave();restoreArticleDraft();document.getElementById('afw').scrollIntoView({behavior:'smooth',block:'start'})}
@@ -1673,6 +1680,10 @@ async function savePost(){
   const post={...(previous||{}),id:editId||Date.now(),title,lang:langV,lc:LC[langV]||'kn',cat:CATS[catKey].label,cc:catKey,subcat:subcat||'',collectionId:sandboxMode?'':collectionId,collectionOrder:sandboxMode?null:(collectionId&&Number.isInteger(collectionOrder)&&collectionOrder>0?collectionOrder:null),date:date||todayStr(),exc:exc||autoExc(body),body,html};
   const savingSandbox=sandboxMode;
   try{
+    if(new Blob([JSON.stringify(post)]).size>900000){alert('Article too large. Remove an image or insert it by link.');return}
+    const schedule=document.getElementById('publish-at');
+    if(schedule&&!schedule.reportValidity())return;
+    if(!savingSandbox&&!editId&&schedule?.value){await Publishing.schedule(post,schedule);return}
     if(previous)await window.createFirestoreArticleBackup(previous,savingSandbox?'sandbox':'published');
     if(savingSandbox){await window.saveFirestoreSandboxPost(post);if(editId){const i=SANDBOX_POSTS.findIndex(x=>x.id===editId);if(i>=0)SANDBOX_POSTS[i]=post}else SANDBOX_POSTS.unshift(post)}
     else{await svP(post);if(editId){const i=POSTS.findIndex(x=>x.id===editId);if(i>=0)POSTS[i]=post}else POSTS.unshift(post)}

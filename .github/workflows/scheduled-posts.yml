@@ -1,5 +1,7 @@
 name: Scheduled publications
 on:
+  schedule:
+    - cron: '4,19,34,49 * * * *'
   workflow_dispatch:
   push:
     branches: [main]
@@ -24,23 +26,7 @@ jobs:
           credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_DKBLOG_6C5E5 }}
           token_format: access_token
           access_token_scopes: https://www.googleapis.com/auth/cloud-platform
-      - name: Check publication access
-        if: github.event_name == 'push'
-        env:
-          FIREBASE_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
-        run: |
-          node --input-type=module <<'JS'
-          const permissions = ['datastore.entities.list','datastore.entities.get','datastore.entities.create','datastore.entities.delete'];
-          const response = await fetch('https://cloudresourcemanager.googleapis.com/v1/projects/dkblog-6c5e5:testIamPermissions', {
-            method: 'POST', headers: {Authorization: 'Bearer ' + process.env.FIREBASE_ACCESS_TOKEN, 'Content-Type': 'application/json'},
-            body: JSON.stringify({permissions})
-          });
-          if (!response.ok) throw Error('Cannot check access: ' + response.status);
-          const grants = (await response.json()).permissions || [];
-          console.log('Missing permissions:', permissions.filter(p=>!grants.includes(p)).join(', ') || 'none');
-          JS
       - name: Publish due articles
-        if: github.event_name != 'push'
         env:
           FIREBASE_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
         run: node scripts/publish-scheduled.mjs

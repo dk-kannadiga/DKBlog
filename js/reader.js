@@ -77,7 +77,20 @@ window.DKReader=(()=>{
       if(!save())alert('ಈ ಸಾಧನದಲ್ಲಿ ಉಳಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.');
       reflect();
     };
+    settings.textContent='ಓದುವ ಆಯ್ಕೆಗಳು';
     settings.onclick=()=>{options.hidden=!options.hidden;settings.setAttribute('aria-expanded',String(!options.hidden))};
+    const focus=document.createElement('button');
+    focus.className='sbtn quiet-reading';
+    function quiet(on){
+      document.body.classList.toggle('reading-only',on);
+      focus.textContent=on?'× ಮುಚ್ಚಿ':'ಏಕಾಗ್ರ ಓದು';
+      focus.setAttribute('aria-pressed',String(on));
+    }
+    quiet(false);
+    focus.onclick=()=>quiet(!document.body.classList.contains('reading-only'));
+    const escape=e=>{if(e.key==='Escape')quiet(false)};
+    document.addEventListener('keydown',escape);
+    options.append(focus);
     const [size,spacing,width]=options.querySelectorAll('input');
     function apply(){
       body.style.fontSize=size.value/100+'rem';
@@ -155,8 +168,36 @@ window.DKReader=(()=>{
     end.onclick=()=>{manual=true;if(done[id])delete done[id];else{done[id]=true;delete positions[id]}save();showDone()};
     body.after(end);
     cleanup=()=>{
+      quiet(false);document.removeEventListener('keydown',escape);
       record();window.removeEventListener('scroll',scroll);window.removeEventListener('pagehide',record);
     };
   }
-  return {open,leave,shelf,collection};
+  function filters(){
+    const host=document.getElementById('index-filters');
+    const sections=[...document.querySelectorAll('#idxc .icat')];
+    const rows=sections.flatMap(section=>[...section.querySelectorAll('.ii')]);
+    const year=p=>String(p.date||'').match(/\b(?:19|20)\d\d\b/)?.[0]||'';
+    const choices=(label,values)=>'<select aria-label="'+label+'"><option value="">'+label+'</option>'+
+      [...new Set(values.filter(Boolean))].sort().reverse().map(v=>'<option>'+esc(v)+'</option>').join('')+'</select>';
+    host.innerHTML='<input type="search" aria-label="ಬರಹ ಹುಡುಕಿ" placeholder="ಬರಹ ಹುಡುಕಿ">'+
+      choices('ಎಲ್ಲ ವರ್ಷಗಳು',POSTS.map(year))+choices('ಎಲ್ಲ ವಿಭಾಗಗಳು',POSTS.map(p=>p.cat))+
+      choices('ಎಲ್ಲ ಭಾಷೆಗಳು',POSTS.map(p=>p.lang))+'<button class="sbtn">ತೆರವುಗೊಳಿಸಿ</button><output></output>';
+    const [q,y,c,l]=host.querySelectorAll('input,select');
+    function update(){
+      const needle=q.value.trim().toLowerCase();
+      let n=0;
+      for(const row of rows){
+        const p=findPost(row.dataset.post);
+        row.hidden=!p||!!(y.value&&year(p)!==y.value||c.value&&p.cat!==c.value||l.value&&p.lang!==l.value||
+          needle&&![p.title,p.body,p.subcat].some(t=>String(t||'').toLowerCase().includes(needle)));
+        if(!row.hidden)n++;
+      }
+      sections.forEach(s=>s.hidden=!s.querySelector('.ii:not([hidden])'));
+      host.querySelector('output').textContent=n+' ಬರಹಗಳು';
+    }
+    host.oninput=update;
+    host.querySelector('button').onclick=()=>{q.value=y.value=c.value=l.value='';update()};
+    update();
+  }
+  return {open,leave,shelf,collection,filters};
 })();

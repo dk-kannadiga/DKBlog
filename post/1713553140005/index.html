@@ -32,7 +32,7 @@
   <link rel="stylesheet" href="/css/admin-analytics.css?v=20261210-2">
   <link rel="stylesheet" href="/css/themes.css?v=menu-contrast-2">
   <link rel="stylesheet" href="/css/reading.css?v=coffee-nav-position-2">
-  <link rel="stylesheet" href="/css/site-tools.css?v=1">
+  <link rel="stylesheet" href="/css/site-tools.css?v=2">
   <title>ಜಗತ್ತಿನ ಅತ್ಯಂತ ಕಷ್ಟವಾದ ತಾರ್ಕಿಕ ಒಗಟು</title>
   <script type="application/ld+json">
     {
@@ -104,7 +104,8 @@
 <div id="pidx" class="page"><div class="pc">
   <h1 class="stitle">ಬರಹಗಳ ಪಟ್ಟಿ</h1>
   <p class="ssub">ವಿಭಾಗವಾರು ಜೋಡಿಸಿದ ಎಲ್ಲ ಬರಹಗಳು</p>
-  <div id="idxc"></div>
+    <div id="index-filters"></div>
+    <div id="idxc"></div>
 </div></div>
 
 <!-- COLLECTIONS -->
@@ -250,15 +251,24 @@
   </div>
   <div id="atab-posts" class="adtabc on">
     <button class="addbtn" onclick="startAdd()">＋ New Post</button>
+    <details class="admin-tools"><summary>Backups &amp; recovery</summary>
     <button class="editbtn" onclick="toggleAllArticleBackups()">Content Backups</button>
     <button class="editbtn" onclick="downloadWritings(this)">Download writings (.json)</button>
     <div class="article-backups article-backups--all" id="all-article-backups" hidden></div>
+    <button class="editbtn" onclick="toggleArticleBackups(null,'trash')">Recycle bin · 30 days</button>
+    <div class="article-backups" id="trash-versions" hidden></div>
+    </details>
+    <div id="queued-writings"></div>
+    <details class="admin-tools"><summary>Article links &amp; images</summary>
+      <button class="editbtn" onclick="checkWritingLinks(this)">Check site links and images</button>
+      <div id="link-report" role="status"></div>
+    </details>
     <h3 class="sandbox-heading">Published articles</h3>
     <div id="afw"></div><div id="apl"></div>
-    <section class="sandbox-panel">
-      <div class="sandbox-panel__header"><div><h3>Sandbox articles</h3><p>Private drafts for testing. They stay off the public site and do not send subscriber emails.</p></div><button class="addbtn" onclick="startAddSandbox()">＋ New Sandbox Article</button></div>
+    <details class="sandbox-panel"><summary>Sandbox articles</summary>
+      <div class="sandbox-panel__header"><div><p>Private drafts for testing. They stay off the public site and do not send subscriber emails.</p></div><button class="addbtn" onclick="startAddSandbox()">＋ New Sandbox Article</button></div>
       <div id="aspl"></div>
-    </section>
+    </details>
   </div>
   <div id="atab-collections" class="adtabc">
     <button class="addbtn" onclick="startAddCollection()">＋ New Collection</button>
@@ -298,10 +308,11 @@
 </script>
 <script src="/js/quiz-security.js?v=20261001-1"></script>
 <script src="/js/xlsx-export.js?v=20261024-1"></script>
-<script type="module" src="/js/firestore-loader.js?v=writing-tools-1"></script>
+<script type="module" src="/js/firestore-loader.js?v=publishing-1"></script>
 <script src="/js/writing-tools.js?v=1"></script>
-<script src="/js/reader.js?v=1"></script>
-<script src="/js/app.js?v=writing-tools-1"></script>
+<script src="/js/reader.js?v=2"></script>
+<script src="/js/publishing.js?v=1"></script>
+<script src="/js/app.js?v=publishing-1"></script>
 <script>
   if ("serviceWorker" in navigator) {
     window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js"));

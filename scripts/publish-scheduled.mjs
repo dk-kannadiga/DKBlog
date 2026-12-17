@@ -3,7 +3,10 @@ const project = 'dkblog-6c5e5';
 const base = 'projects/' + project + '/databases/(default)/documents';
 const headers = { Authorization: 'Bearer ' + process.env.FIREBASE_ACCESS_TOKEN, 'Content-Type': 'application/json' };
 async function post(url, data) {
-  const response = await fetch(url, { method: 'POST', headers, body: JSON.stringify(data) });
+  // Only reads use IAM. Writes go through the exact-match Firestore rules.
+  const response = await fetch(url, { method: 'POST',
+    headers: url.endsWith(':runQuery') ? headers : {'Content-Type':'application/json'},
+    body: JSON.stringify(data) });
   if (!response.ok) throw Error('Scheduler request failed (' + response.status + ')');
   return response.json();
 }
@@ -26,8 +29,7 @@ for (const { document: draft } of due) {
   }
   // A cancellation or an existing article prevents both writes.
   await post(api + ':commit', { writes: [
-    { update: { name: base + '/posts/' + id, fields }, currentDocument: { exists: false },
-      updateTransforms: [{ fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' }] },
+    { update: { name: base + '/posts/' + id, fields }, currentDocument: { exists: false } },
     { delete: draft.name, currentDocument: { updateTime: draft.updateTime } }
   ]});
   count++;
