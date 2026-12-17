@@ -14,7 +14,7 @@ Subscriber alerts are queued in the Alerts sheet but managed entirely through th
 
 ## Mail quota (important)
 Consumer Gmail allows **100 recipients/day** through Apps Script, shared by everything: confirmation, welcome, alert and certificate mails. A new subscriber costs 2 mails; one alert to 50 subscribers costs 50; 50 certificates cost 50. Workspace accounts get 1,500/day.
-- Alerts that do not fit resume on a later poll. Certificates stop at the quota; run again the next day.
+- Resume partial alerts from Subscriber email after quota resets. Certificates stop at the quota; run again the next day.
 - Confirmation mails are capped at 30/day (`confirmDailyCap`).
 
 ## Delivery safety
@@ -36,7 +36,7 @@ E-mail addresses are sent in a POST body, never in a URL. The old GET subscribe 
 3. Run `installMailer` once from that editor and approve permissions. It saves the Sheet's ID (the public web app needs it) and records existing posts as seen, so nothing old is mailed.
 4. Deploy -> New deployment -> Web app -> Execute as **Me**, Access **Anyone**. Copy the `/exec` URL.
 5. Paste it into `CFG.webAppUrl` in `Code.gs`, then Deploy -> Manage deployments -> edit -> New version. (Every later code change needs a new version too.)
-6. Paste the same URL into `ENDPOINT` in `subscribe-test/index.html`, commit, deploy the site.
+6. Paste the same URL into `ENDPOINT` in `subscribe/index.html`, commit, deploy the site.
 7. Run `sendTestMails` only if you want the three general template tests sent to the script owner.
 8. For a new subscriber alert, sign in to the website Admin panel and open `Subscriber email`. Preview the next email, optionally send a test to yourself, then choose `Send to subscribers` and confirm the subject and recipient count. The scheduled trigger only queues newly detected publications.
 

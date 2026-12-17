@@ -56,22 +56,19 @@
     ],
     "ignore": [
       "firebase.json",
+      "gha-creds-*.json",
       ".firebaserc",
       ".git/**",
       ".firebase/**",
       "**/.*",
       "**/node_modules/**",
       "backup/**",
+      "Backup/**",
       "integrations/**",
       "scripts/**",
       "outputs/**",
       "README.md",
-      "New Text Document.txt",
-      "firestore.rules",
-      "comment-test.html",
-      "firebase-test.html",
-      "firestore-adapter-test.html",
-      "firestore-posts.html"
+      "firestore.rules"
     ],
     "rewrites": [
       {

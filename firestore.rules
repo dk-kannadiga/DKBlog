@@ -64,6 +64,19 @@ service cloud.firestore {
       allow read, create, update, delete: if isAdmin();
     }
 
+    match /scheduledPosts/{postId} {
+      allow read, delete: if isAdmin();
+      allow create: if isAdmin()
+        && request.resource.data.publishAt is timestamp
+        && request.resource.data.publishAt > request.time
+        && request.resource.data.article.id is int
+        && string(request.resource.data.article.id) == postId;
+    }
+
+    match /editorImages/{imageId} {
+      allow read, create, delete: if isAdmin();
+    }
+
     match /collections/{collectionId} {
       allow read: if true;
       allow create, update, delete: if isAdmin();
