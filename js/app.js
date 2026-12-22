@@ -2037,6 +2037,79 @@ async function sendAdminQuizShare(){
     if(error.name!=='AbortError')status.textContent='Sharing could not open. Use Copy invitation + link instead.';
   }finally{button.disabled=false}
 }
+
+async function quizVersions(action,quiz){
+  if(!adminAuth||!window.isFirebaseOwner())throw Error('Owner sign-in required.');
+  // Keep answer keys private. Numeric documents are reserved for the grading service.
+  const fs=await import('https://www.gstatic.com/firebasejs/12.2.1/firebase-firestore.js');
+  const keys=fs.collection(fs.getFirestore(),'quizKeys');
+  if(action==='list')return (await fs.getDocsFromServer(fs.query(keys,fs.orderBy('snapshotAt','desc')))).docs.filter(d=>d.id.startsWith('snapshot-'));
+  if(!quiz?.questions?.length||quiz.questions.some(q=>!Number.isInteger(q.ans)))throw Error('Load the full quiz in Admin before backing up.');
+  const {title,description,type,date,deadline,prize,questions,certificateTemplate}=quiz;
+  const data=JSON.parse(JSON.stringify({title,description,type,date,deadline,prize,questions,certificateTemplate}));
+  await fs.setDoc(fs.doc(keys,'snapshot-'+crypto.randomUUID()),{snapshotAt:fs.serverTimestamp(),source:String(quiz.id),action,data});
+}
+async function backupQuiz(quiz,action){
+  try{await quizVersions(action,quiz);await showQuizVersions()}catch(e){alert(e.message)}
+}
+async function showQuizVersions(){
+  const panel=document.getElementById('quiz-history');
+  panel.hidden=false;
+  panel.textContent='Loading…';
+  try{
+    const rows=await quizVersions('list');
+    panel.textContent=rows.length?'Restores open in the editor. Participant records stay unchanged.':'No saved quiz versions yet.';
+    rows.sort((a,b)=>Number(!!b.data().pinned)-Number(!!a.data().pinned));
+    for(const row of rows){
+      const {data,action,source,snapshotAt,pinned}=row.data();
+      const item=document.createElement('div');
+      item.className='apost';
+      item.textContent=(data.title||'Untitled')+' · '+action+' · '+snapshotAt.toDate().toLocaleString('en-IN');
+      const button=(label,fn)=>{
+        const b=document.createElement('button');
+        b.className='editbtn';b.textContent=label;
+        b.onclick=async()=>{try{
+          if(adminAuth&&window.isFirebaseOwner())await fn();
+        }catch(e){alert(e.message)}};
+        item.append(b);
+      };
+      button('Test',()=>practiceQuiz(data));
+      button('Restore to editor',()=>{
+        if(Q&&String(Q.id)!==source)return alert('Archive the current quiz before restoring another quiz.');
+        if(document.getElementById('qf-t')&&!confirm('Replace unsaved editor changes?'))return;
+        startEditQuiz({...data,state:Q?.state||'upcoming'});
+      });
+      button(pinned?'Unpin':'Pin',async()=>{
+        await (await import('https://www.gstatic.com/firebasejs/12.2.1/firebase-firestore.js')).updateDoc(row.ref,{pinned:!pinned});
+        await showQuizVersions();
+      });
+      if(!pinned)button('Delete',async()=>{
+        if(!confirm('Permanently delete this saved version of '+data.title+'?'))return;
+        await (await import('https://www.gstatic.com/firebasejs/12.2.1/firebase-firestore.js')).deleteDoc(row.ref);
+        await showQuizVersions();
+      });
+      panel.append(item);
+    }
+  }catch(e){panel.textContent=e.message}
+}
+function practiceQuiz(quiz){
+  if(!adminAuth||!quiz)return;
+  const host=document.getElementById('quiz-test');
+  host.innerHTML='<h3>Private test · '+esc(quiz.title)+'</h3><p>No submissions or emails.</p>'+
+    quiz.questions.map((q,i)=>`<fieldset><legend>${i+1}. ${esc(q.q)}</legend>${q.opts.map((o,j)=>o?`<label style="display:block"><input type="radio" name="practice-${i}" value="${j}"> ${esc(o)}</label>`:'').join('')}<p></p></fieldset>`).join('')+
+    '<button class="editbtn">Check answers</button> <button class="cancelbtn">Close test</button><h4></h4>';
+  host.querySelector('button').onclick=()=>{
+    const answers=Array.from(host.querySelectorAll('fieldset'),(field,i)=>{
+      const q=quiz.questions[i],answer=Number(field.querySelector(':checked')?.value);
+      field.querySelector('p').textContent=(answer===q.ans?'Correct':'Answer: '+q.opts[q.ans])+' '+(q.exp||'');
+      return answer;
+    });
+    host.querySelector('h4').textContent='Score: '+quizSubmissionScore(quiz,answers)+' / '+answers.length;
+  };
+  host.querySelector('.cancelbtn').onclick=()=>host.replaceChildren();
+  host.scrollIntoView({block:'start'});
+}
+
 function renderAdQuiz(){
   document.getElementById('archive-admin-tools')?.replaceChildren();
   const el=document.getElementById('atab-quiz');
@@ -2045,6 +2118,8 @@ function renderAdQuiz(){
     <div class="qstatus-head"><h4>${Q?esc(Q.title):'Quiz Status'}</h4>${badge}${Q?`<span style="font-size:.74rem;color:var(--gd)">${Q.type==='prize'?'🎁 Prize':'📜 Certificate'} · ${Q.questions?.length||0} Qs</span>`:''}</div>
     ${Q?.state==='live'?'<p class="quiz-live-count" id="q-live-count">Loading participant count…</p>':''}
     ${Q?`<div class="qacts">
+      <button class="editbtn" onclick="practiceQuiz(Q)">Test Quiz</button>
+      <button class="editbtn" onclick="backupQuiz(Q,'Manual')">Back up now</button>
       <button class="editbtn" onclick="startEditQuiz()">Edit</button>
       <button type="button" class="qa qa-sub" onclick="openAdminQuizShare(${Q.id})">↗ Share Quiz</button>
       ${Q.state==='upcoming'?`<button class="qa qa-go" onclick="setQState('live')">▶ Go Live</button>`:''}
@@ -2055,7 +2130,10 @@ function renderAdQuiz(){
       <button class="delbtn" onclick="askDelQ()">Delete</button>
     </div>`:`<button class="addbtn" style="margin-bottom:0;margin-top:10px" onclick="startCreateQuiz()">+ Create Quiz</button>`}
   </div>`;
-  el.innerHTML=statusHtml+'<div id="qshare"></div><div id="qfw"></div><div id="qsv"></div><div id="qsubs"></div>'+
+  el.innerHTML=statusHtml+`<div class="qacts"><button class="editbtn" onclick="showQuizVersions()">Drafts &amp; Backups</button>
+    <button class="editbtn" onclick="aTab(document.querySelector('.adtab[onclick*=subscriber-mail]'),'subscriber-mail')">Test &amp; Mail</button></div>
+    <p class="analytics-help">Upcoming and live quizzes enter the shared subscriber queue. Review all items before sending.</p>
+    <div id="quiz-history" hidden></div><div id="quiz-test"></div>`+'<div id="qshare"></div><div id="qfw"></div><div id="qsv"></div><div id="qsubs"></div>'+
     `<div style="margin-top:28px"><h4 style="font-family:'Playfair Display',serif;color:var(--ac);margin-bottom:14px;font-size:1rem">Archive (${QA.length})</h4>
     ${QA.length?QA.map(q=>`<div class="apost" role="button" tabindex="0" style="cursor:pointer" onclick="openAdminArchive(${q.id})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openAdminArchive(${q.id})}">
       <div class="apost-info"><div class="apost-title">${esc(q.title)}</div><div class="apost-meta">${q.date} · ${q.total} participants</div></div>
@@ -2078,6 +2156,7 @@ async function setQState(s){
   if(!Q)return;
   const quiz=Q,old=quiz.state;
   try{
+    await quizVersions('Before '+s,quiz);
     if(s==='closed'){
       await window.closeFirestoreQuiz(quiz.id);
       quiz.state='closed';
@@ -2113,6 +2192,7 @@ async function doArchive(){
   const archive={id:Q.id,title:Q.title,description:Q.description||'',date:Q.date,deadline:Q.deadline||'',prize:Q.prize||'',type:Q.type,total:stats.total,state:'archived',certificateTemplate:Q.certificateTemplate||null,
     questions:Q.questions.map((qu,i)=>({...qu,stats:stats.qs[i]||{c:0,w:0}}))};
   try{
+    await quizVersions('Before archive',Q);
     await window.saveFirestoreQuizArchive(archive);
     Q=null;await svQ();QA.unshift(archive);renderAdQuiz();
   }catch(e){console.error('Quiz archive failed:',e);alert('The quiz could not be archived. Please try again.')}
@@ -2129,7 +2209,7 @@ function askDelQ(){
 }
 async function delQ(){
   const current=Q;Q=null;
-  try{await svQ();renderAdQuiz()}catch(e){Q=current;console.error('Quiz deletion failed:',e);alert('The quiz could not be deleted. Please try again.')}
+  try{await quizVersions('Before delete',current);await svQ();renderAdQuiz()}catch(e){Q=current;console.error('Quiz deletion failed:',e);alert('The quiz could not be deleted. Please try again.')}
 }
 function quizSubmissionScore(quiz,answers){
   const submitted=Array.isArray(answers)?answers:[];
@@ -2414,7 +2494,7 @@ function buildQForm(){
       </div>
       <div id="qbuilder"></div>
     </div>
-    <div class="fbts"><button class="savebtn" onclick="saveQForm()">💾 Save Quiz</button><button type="button" class="editbtn" onclick="addQ()">+ Add Question</button><button class="cancelbtn" onclick="cancelQF()">Cancel</button></div>
+    <div class="fbts"><button class="savebtn" onclick="saveQForm()">💾 Save Quiz</button><button type="button" class="editbtn" onclick="saveQForm('draft')">Save private draft</button><button type="button" class="editbtn" onclick="saveQForm('test')">Test Quiz</button><button type="button" class="editbtn" onclick="addQ()">+ Add Question</button><button class="cancelbtn" onclick="cancelQF()">Cancel</button></div>
   </div>`
 }
 function startCreateQuiz(){
@@ -2423,21 +2503,21 @@ function startCreateQuiz(){
   document.getElementById('qf-date').value=todayStr();
   renderQBuilder();toggleCertificateDesigner();document.getElementById('qfw').scrollIntoView({behavior:'smooth',block:'start'})
 }
-function startEditQuiz(){
-  if(!Q)return;editQId=true;
-  qDraft=Q.questions?JSON.parse(JSON.stringify(Q.questions)):[];certDraft=certificateTemplate(Q.certificateTemplate);
+function startEditQuiz(sourceQuiz=Q){
+  if(!sourceQuiz)return;editQId=!!Q;
+  qDraft=sourceQuiz.questions?JSON.parse(JSON.stringify(sourceQuiz.questions)):[];certDraft=certificateTemplate(sourceQuiz.certificateTemplate);
   document.getElementById('qfw').innerHTML=buildQForm();
-  document.getElementById('qf-t').value=Q.title||'';
-  document.getElementById('qf-d').value=Q.description||'';
-  document.getElementById('qf-type').value=Q.type||'certificate';
-  document.getElementById('qf-state').value=Q.state||'upcoming';
-  document.getElementById('qf-date').value=Q.date||'';
-  document.getElementById('qf-dl').value=Q.deadline||'';
-  document.getElementById('qf-pr').value=Q.prize||'';
+  document.getElementById('qf-t').value=sourceQuiz.title||'';
+  document.getElementById('qf-d').value=sourceQuiz.description||'';
+  document.getElementById('qf-type').value=sourceQuiz.type||'certificate';
+  document.getElementById('qf-state').value=sourceQuiz.state||'upcoming';
+  document.getElementById('qf-date').value=sourceQuiz.date||'';
+  document.getElementById('qf-dl').value=sourceQuiz.deadline||'';
+  document.getElementById('qf-pr').value=sourceQuiz.prize||'';
   renderQBuilder();toggleCertificateDesigner();document.getElementById('qfw').scrollIntoView({behavior:'smooth',block:'start'})
 }
 function cancelQF(){document.getElementById('qfw').innerHTML='';document.getElementById('qsubs').innerHTML='';editQId=false;qDraft=[];certDraft=null}
-async function saveQForm(){
+async function saveQForm(mode='save'){
   syncQD();
   const title=document.getElementById('qf-t')?.value.trim();
   if(!title){alert('Please enter a quiz title.');return}
@@ -2448,7 +2528,7 @@ async function saveQForm(){
   }
   const type=document.getElementById('qf-type')?.value||'certificate';
   const previousQuiz=Q;
-  Q={
+  const candidate={
     id:editQId&&Q?Q.id:Date.now(),
     title,description:document.getElementById('qf-d')?.value.trim()||'',
     type,
@@ -2458,7 +2538,13 @@ async function saveQForm(){
     prize:document.getElementById('qf-pr')?.value.trim()||'',
     questions:qDraft,stats:editQId&&Q?Q.stats:{total:0,qs:{}},certificateTemplate:type==='certificate'?readCertificateDesigner():null
   };
-  try{await svQ();cancelQF();renderAdQuiz()}catch(e){Q=previousQuiz;console.error('Quiz save failed:',e);alert(e.message||'The quiz could not be saved. Please try again.')}
+  if(mode==='test')return practiceQuiz(candidate);
+  if(mode==='draft')return backupQuiz(candidate,'Private draft');
+  try{
+    if(previousQuiz)await quizVersions('Before edit',previousQuiz);
+    await window.saveFirestoreActiveQuiz(candidate);
+    Q=candidate;
+    cancelQF();renderAdQuiz()}catch(e){Q=previousQuiz;console.error('Quiz save failed:',e);alert(e.message||'The quiz could not be saved. Please try again.')}
 }
 
 (async()=>{
