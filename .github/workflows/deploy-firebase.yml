@@ -6,9 +6,17 @@ on:
     branches:
       - main
 
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+  workflow_dispatch:
+
 permissions:
   contents: read
   checks: write
+
+concurrency:
+  group: dkblog-live
+  cancel-in-progress: false
 
 jobs:
   deploy:
@@ -31,17 +39,26 @@ jobs:
           token_format: access_token
           access_token_scopes: https://www.googleapis.com/auth/cloud-platform
 
-      - name: Generate RSS and sitemap
+      - name: Check article and collection revisions
+        id: previews
+        run: node scripts/check-previews.mjs
+        env:
+          FIREBASE_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+
+      - name: Generate RSS, sitemap and social previews
+        if: steps.previews.outputs.changed == 'true'
         run: node scripts/generate-rss-sitemap.mjs
         env:
           FIREBASE_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
 
       - name: Deploy Firestore security rules
+        if: github.event_name == 'push'
         run: npx --yes firebase-tools deploy --only firestore:rules --project dkblog-6c5e5 --non-interactive
         env:
           GOOGLE_APPLICATION_CREDENTIALS: ${{ steps.auth.outputs.credentials_file_path }}
 
       - name: Deploy to Firebase Hosting
+        if: steps.previews.outputs.changed == 'true'
         uses: FirebaseExtended/action-hosting-deploy@v0
         env:
           FIREBASE_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
