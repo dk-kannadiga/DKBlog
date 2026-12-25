@@ -394,7 +394,28 @@ function collectionPosts(id){
   const position=post=>Number(post.collectionOrder)>0?Number(post.collectionOrder):Number(post.id)||0;
   return POSTS.filter(post=>String(post.collectionId||'')===String(id)).sort((a,b)=>position(a)-position(b)||Number(a.id)-Number(b.id));
 }
+// Keep Auto ads in a single article document. A SPA navigation cannot unload Google's script.
+let adArticle=null, articleRequest=0;
+function startArticleAds(post,host){
+  const body=host.querySelector('.pbody');
+  if(adArticle || adminAuth || !document.querySelector('meta[name="google-adsense-account"]') ||
+     !body?.getClientRects().length || body.innerText.trim().length<500 ||
+     location.pathname.replace(/\/$/,'')!==routePath('post',post.id))return;
+  adArticle=String(post.id);
+  const tag=document.createElement('script');
+  tag.async=true;
+  tag.crossOrigin='anonymous';
+  tag.src='https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-8227844604374941';
+  document.head.appendChild(tag);
+}
 function go(page,id,{sync=true,replace=false}={}){
+  if(adArticle && (page!=='post'||String(id)!==adArticle)){
+    if(!sync || page==='notfound') location.reload();
+    else if(replace) location.replace(routePath(page,id));
+    else location.assign(routePath(page,id));
+    return;
+  }
+  articleRequest++;
   window.DKReader?.leave();
   if(page==='notfound'){
     document.querySelectorAll('.page').forEach(p=>p.classList.remove('on'));
@@ -455,7 +476,7 @@ function renderHome(){
   window.DKReader?.shelf();
   renderCatFilters();
   const g=document.getElementById('grid'),sr=document.getElementById('sres');
-  if(postsLoading){g.innerHTML='<div class="empty">ಬರಹಗಳನ್ನು ತರಲಾಗುತ್ತಿದೆ...</div>';if(sr)sr.textContent='';return}
+  if(postsLoading){if(g.querySelector('a'))return;g.innerHTML='<div class="empty">ಬರಹಗಳನ್ನು ತರಲಾಗುತ್ತಿದೆ...</div>';if(sr)sr.textContent='';return}
   let fp=POSTS.filter(p=>catF==='all'||p.cc===catF);
   if(searchQ){
     fp=fp.filter(p=>
@@ -485,15 +506,18 @@ function renderHome(){
   </div>`).join('')+(moreAvailable?`<div class="loadmore"><button class="loadmore-btn" onclick="loadMorePosts()"${homeLoadingMore?' disabled':''}>${homeLoadingMore?'ಹಳೆಯ ಬರಹಗಳನ್ನು ತರಲಾಗುತ್ತಿದೆ...':'ಹಳೆಯ ಬರಹಗಳನ್ನು ತೋರಿಸಿ'}</button></div>`:'')
 }
 async function renderPost(id){
+  const request=++articleRequest;
+  if(adArticle===String(id) && document.querySelector('#pvc .pbody'))return;
   let p=findPost(id),el=document.getElementById('pvc');
   if(!p){
     if(contentLoading){
-      el.innerHTML='<div class="empty">ಬರಹವನ್ನು ತರಲಾಗುತ್ತಿದೆ...</div>';
+      if(el.querySelector('[data-snapshot]')?.dataset.snapshot!==String(id))el.innerHTML='<div class="empty">ಬರಹವನ್ನು ತರಲಾಗುತ್ತಿದೆ...</div>';
       return;
     }
-    el.innerHTML='<div class="empty">ಬರಹವನ್ನು ತರಲಾಗುತ್ತಿದೆ...</div>';
+    if(el.querySelector('[data-snapshot]')?.dataset.snapshot!==String(id))el.innerHTML='<div class="empty">ಬರಹವನ್ನು ತರಲಾಗುತ್ತಿದೆ...</div>';
     try{p=await ensurePostLoaded(id)}
     catch(e){console.error('Writing load failed:',e)}
+    if(request!==articleRequest)return;
     if(!p){
       el.innerHTML='<div class="empty">ಈ ಬರಹ ಸಿಗಲಿಲ್ಲ.</div>';
       return;
@@ -503,6 +527,7 @@ async function renderPost(id){
     try{await loadPostReactions([p])}catch(e){console.error('Writing reactions load failed:',e)}
   }
   const lc=likes[p.id]||0,il=likedMe.has(p.id),cmts=await ldCmt(p.id),collectionNavigation=collectionReadingNav(p);
+  if(request!==articleRequest)return;
   const ch=commentListMarkup(cmts,p.id);
   el.innerHTML=`<div class="pvh">
     ${postTags(p)}
@@ -531,6 +556,7 @@ async function renderPost(id){
       <button class="back" onclick="go('about')">✍ ನನ್ನ ಬಗ್ಗೆ</button>
     </div>`;
   window.DKReader?.open(p,el);
+  startArticleAds(p,el);
   loadArticleReading(p);
 }
 async function loadArticleReading(post){

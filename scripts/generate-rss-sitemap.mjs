@@ -158,6 +158,7 @@ function renderSitemap({ posts, collections, books, quizzes, activeQuiz }, gener
   };
 
   add("/", generatedAt, "1.0");
+  add("/privacy.html", generatedAt, "0.3");
   ["/index", "/collections", "/library", "/about", "/quiz"].forEach((path) => add(path, generatedAt, "0.7"));
   posts.forEach((post) => add(`/post/${encodeURIComponent(String(post.id))}`, itemDate(post, generatedAt), "0.8"));
   collections.forEach((collection) => add(`/collection/${encodeURIComponent(String(collection.id))}`, itemDate(collection, generatedAt), "0.6"));
@@ -220,6 +221,25 @@ async function articleImage(post){
   return '/assets/'+name;
 }
 const previewItems=[...posts.map(p=>({path:`post/${p.id}`,title:p.title,description:p.exc||p.body||p.html,post:p})),...books.map(b=>({path:`library/book/${b.id}`,title:b.title,description:b.author})),...collections.map(c=>({path:`collection/${c.id}`,title:c.title,description:c.description,image:c.coverImage})),...quizzes.map(q=>({path:`quiz/${q.id}`,title:q.title,description:q.description})),...(activeQuiz?.id?[{path:`quiz/${activeQuiz.id}`,title:activeQuiz.title,description:activeQuiz.description}]:[])];
+
+// Make published writing readable before Firestore and client scripts start.
+function plainWriting(p){
+  return String(p.body||'').trim() || String(p.html||'').replace(/<br\s*\/?\s*>|<\/p>/gi,'\n').replace(/<[^>]*>/g,' ').trim();
+}
+const latest=[...posts].filter(p=>/^[\w-]+$/.test(String(p.id))&&p.title&&plainWriting(p))
+  .sort((a,b)=>Number(b.id)-Number(a.id)).slice(0,12);
+if(latest.length){
+  const cards=latest.map(p=>`<article><h2><a href="/post/${p.id}">${xmlEscape(p.title)}</a></h2><p>${xmlEscape((p.exc||plainWriting(p)).slice(0,160))}</p></article>`).join('');
+  const home=shell.replace(/(<div class="grid" id="grid">)(?:<div class="empty">[^<]*<\/div>|<!--latest-->[\s\S]*?<!--end-latest-->)/,(_,open)=>open+'<!--latest-->'+cards+'<!--end-latest-->');
+  await writeFile(join(ROOT,'index.html'),home,'utf8');
+}
+function articleShell(html,post,title){
+  const body=plainWriting(post);
+  if(!body)return html;
+  return html.replace('id="ph" class="page on"','id="ph" class="page"')
+    .replace('id="pp" class="page"','id="pp" class="page on"')
+    .replace('<div id="pvc"></div>',()=>`<div id="pvc"><article data-snapshot="${xmlEscape(post.id)}"><h1>${title}</h1><div style="white-space:pre-wrap;overflow-wrap:anywhere">${xmlEscape(body)}</div><p><a href="/">ಎಲ್ಲ ಬರಹಗಳು</a></p></article></div>`);
+}
 for(const item of previewItems){
   if(!/^(post|library\/book|collection|quiz)\/[\w-]+$/.test(item.path))continue;
   const title=xmlEscape(item.title||SITE_TITLE),description=xmlEscape(String(item.description||'ಡೀಕೆಯ ಬರಹಗಳು').replace(/<[^>]*>/g,' ').slice(0,220)),url=`${SITE_URL}/${item.path}`;
@@ -232,6 +252,7 @@ for(const item of previewItems){
   let html=shell.replace(/<title>[\s\S]*?<\/title>/,()=>`<title>${title}</title>`).replace(/(<meta (?:property|name)="([^"]+)" content=")[^"]*/g,(match,prefix,key)=>Object.hasOwn(metadata,key)?prefix+metadata[key]:match);
   if(metadata['og:image'])html=html.replace(/^\s*<meta property="og:image:(?:width|height|alt)"[^>]+>/gm,'');
   html=html.replace('</head>',`<link rel="canonical" href="${url}"></head>`);
+  if(item.post)html=articleShell(html,item.post,title);
   const folder=join(ROOT,...item.path.split('/'));await mkdir(folder,{recursive:true});await writeFile(join(folder,'index.html'),html,'utf8');
 }
 console.log(`Generated ${previewItems.length} route preview documents.`);
