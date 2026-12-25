@@ -11,34 +11,42 @@ async function checkWritingLinks(button){
       const tpl=document.createElement('template');
       tpl.innerHTML=postContent(p);
       for(const el of tpl.content.querySelectorAll('a[href],img[src]')){
-        const url=new URL(el.href||el.src,location.origin);
+        const image=el.tagName==='IMG';
+        const url=new URL(el.getAttribute(image?'src':'href'),location.origin);
+        const label=(image?el.alt:el.textContent).trim()||el.parentElement?.textContent.trim().slice(0,100)||'(unlabelled)';
+        const key=(image?'image ':'link ')+url.href.split('#')[0];
         if(url.protocol==='data:')continue;
         if(url.origin!==location.origin){external++;continue}
         url.hash='';
-        if(!targets.has(url.href))targets.set(url.href,{url,titles:new Set(),image:false});
-        const item=targets.get(url.href);
-        item.image ||= el.tagName==='IMG';
-        item.titles.add(p.title);
+        if(!targets.has(key))targets.set(key,{url,refs:[],image});
+        targets.get(key).refs.push({p,label:label.slice(0,150),kind:image?(el.classList.contains('post-cover')?'Cover image':'Image'):'Link'});
       }
     }
     const issues=[];
-    for(const {url,titles,image} of targets.values()){
+    for(const {url,refs,image} of targets.values()){
       if(!adminAuth)return;
       const [,page,id]=url.pathname.split('/');
       let ok=false;
       try{
-        if(page==='post'&&id&&!image)ok=!!findPost(id);
+        if(/^\/(null|undefined)\/?$/i.test(url.pathname))ok=false;
+        else if(page==='post'&&id&&!image)ok=!!findPost(id);
         else if(page==='collection'&&id&&!image)ok=!!findCollection(id);
         else{
           const response=await fetch(url,{method:'HEAD',signal:AbortSignal.timeout(8000),redirect:'error'});
           ok=response.ok&&(!image||response.headers.get('content-type')?.startsWith('image/'));
         }
       }catch{}
-      if(!ok)issues.push([...titles].join(', ')+' — '+url.pathname);
+      if(!ok)issues.push({url,refs});
     }
     host.textContent=targets.size+' site links and images checked. '+issues.length+' need review. External references skipped: '+external+'.';
-    for(const message of issues){
-      const p=document.createElement('p');p.textContent=message;host.append(p);
+    for(const {url,refs} of issues)for(const {p,label,kind} of refs){
+      const row=document.createElement('div'),title=document.createElement('strong'),detail=document.createElement('p'),edit=document.createElement('button');
+      row.style.cssText='margin:1em 0;overflow-wrap:anywhere';
+      title.textContent=p.title;
+      detail.textContent=kind+' — '+label+' — '+url.href;
+      edit.type='button';edit.className='editbtn';edit.textContent='Edit Article';
+      edit.onclick=()=>{if(adminAuth&&confirm('Open this article in the editor? Save any current edits first.'))startEdit(p.id)};
+      row.append(title,detail,edit);host.append(row);
     }
   }catch{host.textContent='Unable to check the articles. Please try again.'}
   finally{button.disabled=false}
