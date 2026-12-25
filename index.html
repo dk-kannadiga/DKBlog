@@ -96,7 +96,7 @@
 
 <!-- POST VIEW -->
 <div id="pp" class="page"><div class="pc">
-  <button class="back" onclick="go('home')">← ಎಲ್ಲ ಬರಹಗಳಿಗೆ ಹಿಂತಿರುಗಿ</button>
+  <nav aria-label="ಬರಹದ ಹಾದಿ" style="display:flex;gap:.6rem;flex-wrap:wrap;margin-bottom:1rem"><a href="/">ಡೀಕೆಯ ಬರಹಗಳು</a> › <span aria-current="page" id="article-crumb">ಬರಹ</span></nav>
   <div id="pvc"></div>
 </div></div>
 
@@ -313,7 +313,7 @@
 <script src="/js/reader.js?v=2"></script>
 <script src="/js/publishing.js?v=covers-1"></script>
 <script src="/js/covers.js?v=1"></script>
-<script src="/js/app.js?v=article-ads-1"></script>
+<script src="/js/app.js?v=seo-2"></script>
 <script>
   if ("serviceWorker" in navigator) {
     window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js"));

@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
@@ -104,7 +105,7 @@ function itemDate(item, fallback) {
 }
 
 function postUrl(post) {
-  return `${SITE_URL}/post/${encodeURIComponent(String(post.id))}`;
+  return `${SITE_URL}/post/${encodeURIComponent(String(post.id))}/`;
 }
 
 function renderRss(posts, generatedAt) {
@@ -152,7 +153,7 @@ function sitemapEntry(location, date, priority) {
 function renderSitemap({ posts, collections, books, quizzes, activeQuiz }, generatedAt) {
   const entries = new Map();
   const add = (path, date, priority) => {
-    const location = `${SITE_URL}${path}`;
+    const location = SITE_URL+path+(/^\/(post|collection|library\/book|quiz)\//.test(path)?'/':'');
     const current = entries.get(location);
     if (!current || date > current.date) entries.set(location, { date, priority });
   };
@@ -229,20 +230,37 @@ function plainWriting(p){
 const latest=[...posts].filter(p=>/^[\w-]+$/.test(String(p.id))&&p.title&&plainWriting(p))
   .sort((a,b)=>Number(b.id)-Number(a.id)).slice(0,12);
 if(latest.length){
-  const cards=latest.map(p=>`<article><h2><a href="/post/${p.id}">${xmlEscape(p.title)}</a></h2><p>${xmlEscape((p.exc||plainWriting(p)).slice(0,160))}</p></article>`).join('');
+  const cards=latest.map(p=>`<article><h2><a href="/post/${p.id}/">${xmlEscape(p.title)}</a></h2><p>${xmlEscape((p.exc||plainWriting(p)).slice(0,160))}</p></article>`).join('');
   const home=shell.replace(/(<div class="grid" id="grid">)(?:<div class="empty">[^<]*<\/div>|<!--latest-->[\s\S]*?<!--end-latest-->)/,(_,open)=>open+'<!--latest-->'+cards+'<!--end-latest-->');
   await writeFile(join(ROOT,'index.html'),home,'utf8');
+}
+function articleMetadata(html,item,url){
+  const p=item.post;
+  const summary=String(p.exc||plainWriting(p)).replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim().slice(0,180);
+  const author={'@type':'Person',name:'ದರ್ಶನ (ಡೀಕೆ)',url:SITE_URL+'/about'};
+  const article={'@type':'BlogPosting',headline:p.title,description:summary,inLanguage:'kn',author,url,mainEntityOfPage:url};
+  if(item.image)try{const img=new URL(item.image,SITE_URL);if(img.protocol==='https:')article.image=img.href}catch{}
+  for(const [key,value] of [['datePublished',p.publishedAt],['dateModified',p.updatedAt]]){
+    if(value && Number.isFinite(Date.parse(value)))article[key]=new Date(value).toISOString();
+  }
+  const crumbs={'@type':'BreadcrumbList',itemListElement:[
+    {'@type':'ListItem',position:1,name:'ಡೀಕೆಯ ಬರಹಗಳು',item:SITE_URL+'/'},
+    {'@type':'ListItem',position:2,name:p.title,item:url}
+  ]};
+  const json=JSON.stringify({'@context':'https://schema.org','@graph':[article,crumbs]}).replaceAll('<','\\u003c');
+  return html.replace(/<meta name="description" content="[^"]*">/,()=>'<meta name="description" content="'+xmlEscape(summary)+'">')
+    .replace('</head>',()=>'<script type="application/ld+json">'+json+'</script></head>');
 }
 function articleShell(html,post,title){
   const body=plainWriting(post);
   if(!body)return html;
-  return html.replace('id="ph" class="page on"','id="ph" class="page"')
+  return html.replace('id="article-crumb">ಬರಹ',()=>'id="article-crumb">'+title).replace('id="ph" class="page on"','id="ph" class="page"')
     .replace('id="pp" class="page"','id="pp" class="page on"')
     .replace('<div id="pvc"></div>',()=>`<div id="pvc"><article data-snapshot="${xmlEscape(post.id)}"><h1>${title}</h1><div style="white-space:pre-wrap;overflow-wrap:anywhere">${xmlEscape(body)}</div><p><a href="/">ಎಲ್ಲ ಬರಹಗಳು</a></p></article></div>`);
 }
 for(const item of previewItems){
   if(!/^(post|library\/book|collection|quiz)\/[\w-]+$/.test(item.path))continue;
-  const title=xmlEscape(item.title||SITE_TITLE),description=xmlEscape(String(item.description||'ಡೀಕೆಯ ಬರಹಗಳು').replace(/<[^>]*>/g,' ').slice(0,220)),url=`${SITE_URL}/${item.path}`;
+  const title=xmlEscape(item.title||SITE_TITLE),description=xmlEscape(String(item.description||'ಡೀಕೆಯ ಬರಹಗಳು').replace(/<[^>]*>/g,' ').slice(0,220)),url=`${SITE_URL}/${item.path}/`;
   const metadata={'og:title':title,'og:description':description,'og:url':url,'twitter:title':title,'twitter:description':description};
   if(item.path.startsWith('post/')){
     metadata['og:type']='article';
@@ -252,7 +270,11 @@ for(const item of previewItems){
   let html=shell.replace(/<title>[\s\S]*?<\/title>/,()=>`<title>${title}</title>`).replace(/(<meta (?:property|name)="([^"]+)" content=")[^"]*/g,(match,prefix,key)=>Object.hasOwn(metadata,key)?prefix+metadata[key]:match);
   if(metadata['og:image'])html=html.replace(/^\s*<meta property="og:image:(?:width|height|alt)"[^>]+>/gm,'');
   html=html.replace('</head>',`<link rel="canonical" href="${url}"></head>`);
-  if(item.post)html=articleShell(html,item.post,title);
+  if(item.post)html=articleShell(articleMetadata(html,item,url),item.post,title);
   const folder=join(ROOT,...item.path.split('/'));await mkdir(folder,{recursive:true});await writeFile(join(folder,'index.html'),html,'utf8');
 }
 console.log(`Generated ${previewItems.length} route preview documents.`);
+
+const articleUrls=posts.filter(p=>/^[\w-]+$/.test(String(p.id))&&p.title&&plainWriting(p)).map(postUrl).sort();
+await writeFile(join(ROOT,'articles.xml'),'<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'+articleUrls.map(url=>'<url><loc>'+xmlEscape(url)+'</loc></url>').join('\n')+'\n</urlset>\n');
+await writeFile(join(ROOT,'writing-revisions.json'),JSON.stringify(Object.fromEntries(posts.map(p=>[String(p.id),createHash('sha256').update(JSON.stringify([p.title,p.body,p.html,p.exc,p.updatedAt])).digest('hex')]))));

@@ -57,6 +57,11 @@ jobs:
         env:
           GOOGLE_APPLICATION_CREDENTIALS: ${{ steps.auth.outputs.credentials_file_path }}
 
+      - name: Compare published article revisions
+        if: steps.previews.outputs.changed == 'true'
+        continue-on-error: true
+        run: node scripts/indexnow.mjs prepare
+
       - name: Deploy to Firebase Hosting
         if: steps.previews.outputs.changed == 'true'
         uses: FirebaseExtended/action-hosting-deploy@v0
@@ -66,3 +71,8 @@ jobs:
           firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_DKBLOG_6C5E5 }}
           projectId: dkblog-6c5e5
           channelId: live
+
+      - name: Notify IndexNow after successful deployment
+        if: success() && steps.previews.outputs.changed == 'true'
+        continue-on-error: true
+        run: node scripts/indexnow.mjs send

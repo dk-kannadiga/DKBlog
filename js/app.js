@@ -556,6 +556,8 @@ async function renderPost(id){
       <button class="back" onclick="go('about')">✍ ನನ್ನ ಬಗ್ಗೆ</button>
     </div>`;
   window.DKReader?.open(p,el);
+  const crumb=document.getElementById('article-crumb');
+  if(crumb)crumb.textContent=p.title;
   startArticleAds(p,el);
   loadArticleReading(p);
 }
