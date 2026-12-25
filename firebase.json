@@ -52,6 +52,15 @@
             "value": "application/xml; charset=utf-8"
           }
         ]
+      },
+      {
+        "source": "articles.xml",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/xml; charset=utf-8"
+          }
+        ]
       }
     ],
     "ignore": [
@@ -72,7 +81,11 @@
     ],
     "rewrites": [
       {
-        "source": "/{index,collections,library,about,quiz,admin}",
+        "source": "/index",
+        "destination": "/writing-index.html"
+      },
+      {
+        "source": "/{collections,library,about,quiz,admin}",
         "destination": "/index.html"
       },
       {
@@ -82,6 +95,13 @@
       {
         "source": "/library/book/*",
         "destination": "/index.html"
+      }
+    ],
+    "redirects": [
+      {
+        "source": "/favicon.ico",
+        "destination": "/assets/dk-favicon.svg",
+        "type": 301
       }
     ]
   }

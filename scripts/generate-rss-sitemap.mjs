@@ -227,8 +227,15 @@ const previewItems=[...posts.map(p=>({path:`post/${p.id}`,title:p.title,descript
 function plainWriting(p){
   return String(p.body||'').trim() || String(p.html||'').replace(/<br\s*\/?\s*>|<\/p>/gi,'\n').replace(/<[^>]*>/g,' ').trim();
 }
-const latest=[...posts].filter(p=>/^[\w-]+$/.test(String(p.id))&&p.title&&plainWriting(p))
-  .sort((a,b)=>Number(b.id)-Number(a.id)).slice(0,12);
+const publishedWriting=[...posts].filter(p=>/^[\w-]+$/.test(String(p.id))&&p.title&&plainWriting(p))
+  .sort((a,b)=>Number(b.id)-Number(a.id));
+const latest=publishedWriting.slice(0,12);
+const links=publishedWriting.map(p=>`<li><a href="/post/${p.id}/">${xmlEscape(p.title)}</a></li>`).join('');
+const archive=shell.replace('id="ph" class="page on"','id="ph" class="page"')
+  .replace('id="pidx" class="page"','id="pidx" class="page on"')
+  .replace(/<title>[^<]*<\/title>/,'<title>ಬರಹಗಳ ಪಟ್ಟಿ · ಡೀಕೆಯ ಬರಹಗಳು</title>')
+  .replace('<div id="idxc"></div>',()=>'<div id="idxc"><ol>'+links+'</ol></div>');
+await writeFile(join(ROOT,'writing-index.html'),archive,'utf8');
 if(latest.length){
   const cards=latest.map(p=>`<article><h2><a href="/post/${p.id}/">${xmlEscape(p.title)}</a></h2><p>${xmlEscape((p.exc||plainWriting(p)).slice(0,160))}</p></article>`).join('');
   const home=shell.replace(/(<div class="grid" id="grid">)(?:<div class="empty">[^<]*<\/div>|<!--latest-->[\s\S]*?<!--end-latest-->)/,(_,open)=>open+'<!--latest-->'+cards+'<!--end-latest-->');

@@ -472,6 +472,9 @@ function renderCatFilters(){
 }
 
 // ── BLOG RENDER ───────────────────────────────────────
+function writingLink(post){
+  return `<a href="/post/${encodeURIComponent(String(post.id))}/" style="color:inherit;text-decoration:inherit" onclick="event.stopPropagation()">${esc(post.title)}</a>`;
+}
 function renderHome(){
   window.DKReader?.shelf();
   renderCatFilters();
@@ -501,7 +504,7 @@ function renderHome(){
   }
   g.innerHTML=shown.map(p=>`<div class="card" onclick="go('post',${p.id})">
     ${ArticleImages.thumbnail(p)}${postTags(p)}
-    <h2>${esc(p.title)}</h2><p class="exc">${esc(p.exc||autoExc(p.body))}</p>
+    <h2>${writingLink(p)}</h2><p class="exc">${esc(p.exc||autoExc(p.body))}</p>
     <div class="cf"><span>${p.date}</span><span>♥ ${likes[p.id]||0}</span></div>
   </div>`).join('')+(moreAvailable?`<div class="loadmore"><button class="loadmore-btn" onclick="loadMorePosts()"${homeLoadingMore?' disabled':''}>${homeLoadingMore?'ಹಳೆಯ ಬರಹಗಳನ್ನು ತರಲಾಗುತ್ತಿದೆ...':'ಹಳೆಯ ಬರಹಗಳನ್ನು ತೋರಿಸಿ'}</button></div>`:'')
 }
@@ -612,14 +615,14 @@ async function addCmt(id){
 async function renderIdx(){
   const el=document.getElementById('idxc');
   if(!postsFullyLoaded){
-    el.innerHTML='<div class="empty">ಎಲ್ಲ ಬರಹಗಳನ್ನು ತರಲಾಗುತ್ತಿದೆ...</div>';
-    try{await ensureAllPosts()}catch(e){console.error('Index load failed:',e);el.innerHTML='<div class="empty">ಬರಹಗಳನ್ನು ತರಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.</div>';return}
+    if(!el.querySelector('a'))el.innerHTML='<div class="empty">ಎಲ್ಲ ಬರಹಗಳನ್ನು ತರಲಾಗುತ್ತಿದೆ...</div>';
+    try{await ensureAllPosts()}catch(e){console.error('Index load failed:',e);if(!el.querySelector('a'))el.innerHTML='<div class="empty">ಬರಹಗಳನ್ನು ತರಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.</div>';return}
   }
   el.innerHTML=Object.keys(CATS).map(k=>{
     const ps=POSTS.filter(p=>p.cc===k);if(!ps.length)return'';
     return`<div class="icat"><h3>${ICONS[k]||'✦'} ${esc(CATS[k].label)}</h3><div class="ilist">${ps.map(p=>`
       <div class="ii" data-post="${esc(p.id)}" onclick="go('post',${p.id})">
-        <span class="iititle">${esc(p.title)}</span>
+        <span class="iititle">${writingLink(p)}</span>
         ${p.subcat?`<span class="tsub" style="font-size:.7rem">${esc(p.subcat)}</span>`:''}
         <span class="iimeta">${p.date}</span>
       </div>`).join('')}</div></div>`}).join('')
@@ -692,7 +695,7 @@ async function renderCollection(id){
   el.innerHTML=`<section class="collection-view">
     <div class="collection-view__head">${collectionCover(collection)}<div>${collection.category?`<span class="tsub">${esc(collection.category)}</span>`:''}<h1>${esc(collection.title)}</h1><p>${esc(collection.description||'ಡೀಕೆಯ ಬರಹಗಳ ಒಂದು ಸಂಕಲನ.')}</p></div></div>
     <div class="pactions"><button class="sbtn" onclick="shrCollection(${collection.id})">↗ ಸಂಕಲನ ಹಂಚಿಕೊಳ್ಳಿ</button><span class="stoast" id="cst${collection.id}">ಕೊಂಡಿಯನ್ನು ನಕಲಿಸಲಾಗಿದೆ!</span></div>
-    ${posts.length?`<div class="collection-post-list">${posts.map((post,index)=>`<article class="collection-post" onclick="go('post',${post.id})"><span class="collection-post__number">${index+1}</span><div style="min-width:0">${ArticleImages.thumbnail(post)}<h2>${esc(post.title)}</h2><p>${esc(post.exc||autoExc(post.body))}</p><small>${esc(post.date)} · ${esc(post.cat)}</small></div><span aria-hidden="true">→</span></article>`).join('')}</div>`:'<div class="empty">ಈ ಸಂಕಲನಕ್ಕೆ ಇನ್ನೂ ಯಾವುದೇ ಬರಹ ಸೇರಿಸಿಲ್ಲ.</div>'}
+    ${posts.length?`<div class="collection-post-list">${posts.map((post,index)=>`<article class="collection-post" onclick="go('post',${post.id})"><span class="collection-post__number">${index+1}</span><div style="min-width:0">${ArticleImages.thumbnail(post)}<h2>${writingLink(post)}</h2><p>${esc(post.exc||autoExc(post.body))}</p><small>${esc(post.date)} · ${esc(post.cat)}</small></div><span aria-hidden="true">→</span></article>`).join('')}</div>`:'<div class="empty">ಈ ಸಂಕಲನಕ್ಕೆ ಇನ್ನೂ ಯಾವುದೇ ಬರಹ ಸೇರಿಸಿಲ್ಲ.</div>'}
   </section>`;
   window.DKReader?.collection(posts,el);
 }
