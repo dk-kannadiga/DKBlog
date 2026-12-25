@@ -231,7 +231,9 @@ function postTags(p){
 function safeContentUrl(value){
   if(typeof value!=='string'||!value.trim())return'';
   try{
+    if(/^\/?(?:null|undefined)\/?$/i.test(value.trim()))return '';
     const url=new URL(value.trim(),location.href);
+    if(url.origin===location.origin&&/^\/(?:null|undefined)\/?$/i.test(url.pathname))return '';
     return ['https:','http:'].includes(url.protocol)?url.href:'';
   }catch(e){return ''}
 }
@@ -254,6 +256,7 @@ function safePostHtml(html){
     const tableAlignClass=['td','th'].includes(tag)&&['md-align-left','md-align-center','md-align-right'].includes(className)?className:'';
     const blockAlignClass=['div','p','h2','h3','h4'].includes(tag)&&['rt-align-left','rt-align-center','rt-align-right','rt-align-justify'].includes(className)?className:'';
     for(const attr of Array.from(el.attributes))el.removeAttribute(attr.name);
+    if(tag==='a'&&!href){el.replaceWith(...el.childNodes);continue}
     if(tag==='a'&&href){el.setAttribute('href',href);el.setAttribute('target','_blank');el.setAttribute('rel','noopener noreferrer')}
     if(tag==='img'){
       if(!src){el.remove();continue}
