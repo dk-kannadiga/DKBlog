@@ -593,13 +593,47 @@ async function tlike(id){
     btn.innerHTML=`${il?'♥':'♡'} <span id="lc${id}">${lc}</span> ${lc===1?'ಮೆಚ್ಚುಗೆ':'ಮೆಚ್ಚುಗೆಗಳು'}`;
   }
 }
-async function shr(id){
-  const post=findPost(id),url=new URL(routePath('post',id),location.origin).href;
-  if(navigator.share){try{await navigator.share({title:post?.title||'ಡೀಕೆಯ ಬರಹಗಳು',url});return}catch(error){if(error.name==='AbortError')return}}
-  await copyArticleLink(id);
+async function previewHash(bytes){
+  const digest=await crypto.subtle.digest('SHA-256',bytes);
+  return Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('').slice(0,12);
 }
-async function copyArticleLink(id){
-  const url=new URL(routePath('post',id),location.origin).href;
+async function articleShareUrl(id){
+  const post=findPost(id),url=new URL(routePath('post',id)+'/',location.origin);
+  if(!post)return url.href;
+  try{
+    const response=await fetch(url.href,{cache:'no-store',signal:AbortSignal.timeout(5000)});
+    if(!response.ok)throw Error('Preview unavailable');
+    const head=(await response.text()).split('</head>')[0];
+    const tags=head.match(/<meta property="og:[^"]+" content="[^"]*"\s*\/?>/g)||[];
+    const doc=new DOMParser().parseFromString(tags.join(''),'text/html');
+    const meta=key=>doc.querySelector('meta[property="og:'+key+'"]')?.content||'';
+    const image=meta('image'),source=post.thumbnailImage||post.coverImage;
+    let ready=meta('type')==='article'&&meta('title')===post.title&&!!image;
+    if(source?.startsWith('data:image/webp;base64,')){
+      const hash=await previewHash(Uint8Array.from(atob(source.split(',')[1]),c=>c.charCodeAt(0)));
+      ready=ready&&image.endsWith('/assets/article-'+id+'-'+hash+'.webp');
+    }else if(source){
+      ready=ready&&image===new URL(source,location.origin).href;
+    }
+    if(!source&&!post.collectionId&&image.includes('/assets/article-'+id+'-'))ready=false;
+    if(post.exc&&meta('description')!==String(post.exc).replace(/<[^>]*>/g,' ').slice(0,220))ready=false;
+    if(ready){
+      url.searchParams.set('v',await previewHash(new TextEncoder().encode(tags.join(''))));
+      return url.href;
+    }
+  }catch(error){console.warn('Could not verify article preview',error)}
+  if(!window.confirm('ಈ ಬರಹದ ಶೀರ್ಷಿಕೆ ಮತ್ತು ಚಿತ್ರದ ಪೂರ್ವವೀಕ್ಷಣೆ ಇನ್ನೂ ಖಚಿತವಾಗಿಲ್ಲ. ಸ್ವಲ್ಪ ಸಮಯದ ನಂತರ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ. ಈಗಲೇ ಕೊಂಡಿ ಬೇಕೇ?'))return null;
+  return url.href;
+}
+async function shr(id){
+  const post=findPost(id),url=await articleShareUrl(id);
+  if(!url)return;
+  if(navigator.share){try{await navigator.share({title:post?.title||'ಡೀಕೆಯ ಬರಹಗಳು',url});return}catch(error){if(error.name==='AbortError')return}}
+  await copyArticleLink(id,url);
+}
+async function copyArticleLink(id,verifiedUrl){
+  const url=verifiedUrl||await articleShareUrl(id);
+  if(!url)return;
   try{await navigator.clipboard.writeText(url)}catch{window.prompt('ಈ ಕೊಂಡಿಯನ್ನು ನಕಲಿಸಿ',url);return}
   const status=document.getElementById('st'+id);
   if(status){status.textContent='ಕೊಂಡಿಯನ್ನು ನಕಲಿಸಲಾಗಿದೆ!';status.classList.add('show');setTimeout(()=>status.classList.remove('show'),2500)}
